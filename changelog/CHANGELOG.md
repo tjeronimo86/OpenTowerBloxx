@@ -8,6 +8,7 @@
 - Neues Glas-HUD mit Kombo-Leiste, Leben, Einwohnern und Höhe
 - „PERFEKT!“ mit Lichtstrahlen und Konfetti
 - Bei Nacht leuchten die Fenster
+- Auf langsamen Geräten schalten sich die Schatten automatisch ab
 
 ## 1.3 – 17. Dezember 2026
 - Neues Spielgefühl nach dem Vorbild des Originals: Der Kran fliegt eine Ellipse und wird mit der Höhe kaum schneller

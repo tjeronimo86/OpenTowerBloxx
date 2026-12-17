@@ -8,6 +8,7 @@
 - New glass HUD with combo bar, lives, residents and height
 - "PERFECT!" with light rays and confetti
 - Windows glow at night
+- Shadows switch off automatically on slow devices
 
 ## 1.3 – December 17, 2026
 - New game feel modelled on the original: the crane flies an ellipse and barely speeds up with height
