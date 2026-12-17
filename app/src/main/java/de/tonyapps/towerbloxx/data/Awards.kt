@@ -26,7 +26,7 @@ enum class Award(val title: Int, val desc: Int, val n: Int, private val test: (G
     ROOFS(R.string.aw_roofs, R.string.aw_d_roofs, 4, { Store.roofs().size >= Kind.entries.size }),
     STARS(R.string.aw_stars, R.string.aw_d_stars, Store.LEVELS * 3, { Store.stars().sum() >= Store.LEVELS * 3 }),
     DISTRICTS(R.string.aw_districts, R.string.aw_d_districts, Modes.DISTRICTS, {
-        (0 until Modes.DISTRICTS).all { d -> Modes.Unlock.COMPLETE in Store.unlocked(d) }
+        (0 until Modes.DISTRICTS).all { d -> Modes.Unlock.COMPLETE in Store.unlocks(d) }
     }),
     HOUR1(R.string.aw_hour1, R.string.aw_d_hours, 1, { Store.seconds >= 3600f }),
     HOUR5(R.string.aw_hour5, R.string.aw_d_hours, 5, { Store.seconds >= 5 * 3600f }),

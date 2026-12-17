@@ -103,7 +103,7 @@ fun TowerApp(start: Screen = Screen.Menu, autoplay: Boolean = false) {
                 )
                 Screen.Challenge -> ChallengeScreen(onBack = { screen = Screen.Menu }) { play(Modes.challenge(it)) }
                 is Screen.City -> CityScreen(s.district, onBack = { screen = Screen.Menu }) { kind, plot, district ->
-                    play(Modes.city(kind, plot, district, Modes.roofUnlock(kind) in Store.unlocked(district)))
+                    play(Modes.city(kind, plot, district, Modes.roofUnlock(kind) in Store.unlocks(district)))
                 }
                 Screen.Party -> PartyScreen(onBack = { screen = Screen.Menu }) { h -> play(Modes.party(h), Modes.party(h).copy(seed = System.nanoTime() + 1)) }
                 Screen.Hall -> HallScreen(onBack = { screen = Screen.Menu })
@@ -157,13 +157,13 @@ private fun record(stats: List<GameStats>): Screen {
         }
         Mode.CITY -> {
             val d = s.config.district
-            val before = Store.unlocked(d)
+            val before = Store.unlocks(d)
             val old = Store.city(d)[s.config.plot]
             if (s.floors > 0 && (old == null || old.kind != s.config.kind || s.population > old.population)) {
                 Store.setPlot(d, s.config.plot, Plot(s.config.kind, s.floors, s.population, s.roof))
                 improved = true
                 for (m in Modes.milestones(d)) {
-                    if (m.unlock !in before && m.unlock in Store.unlocked(d)) news += tr(R.string.unlocked_now, unlockName(m.unlock))
+                    if (m.unlock !in before && m.unlock in Store.unlocks(d)) news += tr(R.string.unlocked_now, unlockName(m.unlock))
                 }
             }
         }

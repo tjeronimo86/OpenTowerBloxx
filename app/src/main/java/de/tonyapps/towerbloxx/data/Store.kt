@@ -126,11 +126,11 @@ object Store {
     /** Hoechste je erreichte Einwohnerzahl: Freischaltungen gehen nie verloren. */
     fun bestPopulation(district: Int) = maxOf(prefs.getInt(cityKey(district) + "-max", 0), population(district))
 
-    fun unlocked(district: Int): Set<Modes.Unlock> = Modes.unlocked(district, bestPopulation(district)) +
+    fun unlocks(district: Int): Set<Modes.Unlock> = Modes.unlocked(district, bestPopulation(district)) +
         // Schon gebaute Haustypen aus alten Spielstaenden bleiben erlaubt
         city(district).filterNotNull().mapNotNull { Modes.kindUnlock(it.kind) }
 
-    fun districtOpen(district: Int): Boolean = district == 0 || Modes.Unlock.DISTRICT in unlocked(district - 1)
+    fun districtOpen(district: Int): Boolean = district == 0 || Modes.Unlock.DISTRICT in unlocks(district - 1)
 
     fun setPlot(district: Int, index: Int, plot: Plot?) {
         val plots = city(district)

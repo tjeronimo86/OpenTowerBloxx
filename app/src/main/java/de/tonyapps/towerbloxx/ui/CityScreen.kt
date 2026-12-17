@@ -102,7 +102,7 @@ fun unlockName(u: Modes.Unlock): String = when (u) {
 fun CityScreen(start: Int, onBack: () -> Unit, onBuild: (Kind, Int, Int) -> Unit) {
     var district by remember { mutableIntStateOf(start) }
     var plots by remember(district) { mutableStateOf(Store.city(district)) }
-    val unlocked = remember(district, plots) { Store.unlocked(district) }
+    val unlocked = remember(district, plots) { Store.unlocks(district) }
     val blocked = Modes.blocked(district)
     fun can(k: Kind, nb: Set<Kind>) = Modes.allowed(k, nb) && Modes.kindUnlock(k).let { it == null || it in unlocked }
     var selected by remember(district) { mutableIntStateOf(-1) }
