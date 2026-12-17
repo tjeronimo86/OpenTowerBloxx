@@ -110,7 +110,7 @@ class GameRenderer(
 
     private val clouds = ArrayList<Cloud>()
     private val cars = ArrayList<Car>()
-    private val directors = List(games.size) { SkyDirector(31 + it * 7) }
+    private val directors = List(games.size) { SkyDirector((System.nanoTime() + it * 977L).toInt()) }
     private var current = 0
     private val skyTime = FloatArray(games.size)
 
@@ -749,7 +749,7 @@ class GameRenderer(
                 cloudSprite(c.cell, x + c.z * 0.354f + g.camX * 0.4f, c.y, c.z, c.size, cloudAlpha)
             }
         }
-        directors[current].update(g.time - skyTime[current], g.floors.size, g.camY, eye[2], slope)
+        directors[current].update((g.time - skyTime[current]).coerceIn(0f, 0.1f), g.floors.size, g.camY, eye[2], slope)
         skyTime[current] = g.time
         drawPlanets(g, slope)
         cloudLayer(-100f, -26f)

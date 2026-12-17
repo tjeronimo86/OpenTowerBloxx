@@ -396,7 +396,7 @@ static H scene(int id, V p) {
         V q = p * (1 / .86f); float n = fbm(q * 2.4f + v(3, 8, 1)), m = fbm(q * 6 + v(1, 2, 7));
         V c = mix(hex(0xD9673A), hex(0xF0A468), ss(.35f, .62f, n)); c = mix(c, hex(0x9A4630), ss(.54f, .64f, fbm(q * 1.9f + v(7, 1, 4))) * .75f); c = c * (.88f + .24f * m);
         c = mix(c, v(.95f, .93f, .9f), ss(.83f, .88f, q.y + .07f * m)); c = mix(c, v(.95f, .93f, .9f), ss(.9f, .94f, -q.y + .06f * m));
-        float can = fabsf(q.y + .12f + .07f * sinf(q.x * 5 + 1)) - .012f - .02f * noise(q * 9); c = mix(c, hex(0x7E3424), ss(.02f, 0, can) * ss(.62f, .4f, fabsf(q.x - .2f)));
+        float can = fabsf(q.y + .02f - .42f * q.x + .05f * sinf(q.x * 11 + 1)) - .012f - .02f * noise(q * 9); c = mix(c, hex(0x8E3F2A), ss(.02f, 0, can) * ss(.42f, .25f, fabsf(q.x - .12f)) * .8f);
         float d = len(p) - .86f;
         static const float K[6][4] = {{-.2f, .45f, .8f, .1f}, {.62f, .35f, .65f, .12f}, {.1f, -.5f, .8f, .13f}, {-.45f, -.15f, .8f, .08f}, {.7f, -.25f, .6f, .07f}, {-.3f, .15f, .9f, .05f}};
         for (auto& k : K) { V a = norm(v(k[0], k[1], k[2])) * .89f; float w = len(p - a) - k[3], t = .035f, b = cl(.5f - .5f * (d + w) / t); d = d + (-w - d) * b + t * b * (1 - b); c = mix(c, hex(0xA94F34), ss(.025f, -.03f, w) * .6f); }

@@ -90,34 +90,33 @@ class Craft(
 }
 
 /**
- * Himmelsregie: Damit das Bauen im Mittelpunkt bleibt, fliegt hoechstens ein schnelles Objekt
- * auf einmal, dazu schwebt hoechstens ein ruhiges. Zwischen zwei Auftritten liegen Pausen.
+ * Himmelsregie: Damit das Bauen im Mittelpunkt bleibt, ist immer nur ein Objekt unterwegs,
+ * abwechselnd etwas Schnelles und etwas Ruhiges, mit Pausen dazwischen.
  */
 class SkyDirector(seed: Int) {
     private val rnd = Random(seed)
-    private var flyer: Craft? = null
-    private var drifter: Craft? = null
+    private var craft: Craft? = null
     private val belt = ArrayList<Craft>()
-    private var flyerPause = 4f
-    private var drifterPause = 0.5f
+    private var pause = 0.5f
+    private var fast = false
     private var lastFlyer = -1
     private var lastDrifter = -1
     private var first = true
 
     /** Alles Sichtbare, hinten zuerst. */
-    fun crafts(): List<Craft> = (belt + listOfNotNull(flyer, drifter)).sortedBy { it.z }
+    fun crafts(): List<Craft> = (belt + listOfNotNull(craft)).sortedBy { it.z }
 
     private class Role(val cell: Int, val from: Int, val to: Int)
 
     private val flyers = listOf(
         Role(Fig.GULL, 0, 34), Role(Fig.HELICOPTER, 10, 58), Role(Fig.BIPLANE, 20, 66), Role(Fig.AIRLINER, 30, 88),
-        Role(Fig.JET, 64, 96), Role(Fig.SHUTTLE, 94, 9999), Role(Fig.ROCKET, 96, 9999), Role(Fig.COMET, 108, 9999),
+        Role(Fig.JET, 64, 96), Role(Fig.SHUTTLE, 94, 156), Role(Fig.ROCKET, 96, 9999), Role(Fig.COMET, 108, 9999),
         Role(Fig.UFO, 118, 9999), Role(Fig.UFO + 1, 122, 9999),
     )
     private val drifters = listOf(
         Role(Fig.KITE, 0, 12), Role(Fig.BALLOON, 11, 70), Role(Fig.BALLOON + 1, 11, 70), Role(Fig.BALLOON + 2, 11, 70),
-        Role(Fig.BLIMP, 24, 72), Role(Fig.WEATHER, 68, 92), Role(Fig.SAT_GOLD, 92, 9999), Role(Fig.ASTRONAUT, 94, 9999),
-        Role(Fig.SAT_DISH, 96, 9999), Role(Fig.STATION, 100, 9999), Role(Fig.ASTEROID, 128, 9999),
+        Role(Fig.BLIMP, 24, 72), Role(Fig.WEATHER, 68, 92), Role(Fig.SAT_GOLD, 92, 142), Role(Fig.ASTRONAUT, 94, 9999),
+        Role(Fig.SAT_DISH, 96, 142), Role(Fig.STATION, 98, 136), Role(Fig.ASTEROID, 128, 9999),
     )
 
     fun update(dt: Float, floors: Int, camY: Float, eyeZ: Float, slope: Float) {
@@ -137,19 +136,20 @@ class SkyDirector(seed: Int) {
             return (all.filter { it.cell != last }.ifEmpty { all }).randomOrNull(rnd)?.cell
         }
 
-        flyer?.let { if (gone(it)) { flyer = null; flyerPause = 6f + rnd.nextFloat() * 6f } }
-        drifter?.let { if (gone(it)) { drifter = null; drifterPause = 3f + rnd.nextFloat() * 4f } }
-        if (flyer == null) {
-            flyerPause -= dt
-            if (flyerPause <= 0f) pick(flyers, lastFlyer)?.let { cell -> flyer = makeFlyer(cell, ::half, ::tall, ::mid); lastFlyer = cell }
-        }
-        if (drifter == null) {
-            drifterPause -= dt
-            if (drifterPause <= 0f) pick(drifters, lastDrifter)?.let { cell -> drifter = makeDrifter(cell, ::half, ::tall, ::mid); lastDrifter = cell; first = false }
+        craft?.let { if (gone(it)) { craft = null; pause = 3f + rnd.nextFloat() * 4f } }
+        val inBelt = floors.toFloat() in SkyLife.BELT
+        if (craft == null && !inBelt) {
+            pause -= dt
+            if (pause <= 0f) {
+                if (fast) pick(flyers, lastFlyer)?.let { craft = makeFlyer(it, ::half, ::tall, ::mid); lastFlyer = it }
+                else pick(drifters, lastDrifter)?.let { craft = makeDrifter(it, ::half, ::tall, ::mid); lastDrifter = it }
+                first = false
+                fast = !fast
+            }
         }
         // Im Asteroidenguertel treiben ein paar Brocken gemeinsam
         belt.removeAll { gone(it) }
-        if (floors.toFloat() in SkyLife.BELT && belt.size < 4 && rnd.nextFloat() < dt * 0.6f) {
+        if (inBelt && belt.size < 4 && rnd.nextFloat() < dt * 0.6f) {
             val z = -10f - rnd.nextFloat() * 18f
             val dir = if (rnd.nextFloat() < 0.7f) 1f else -1f
             val size = 0.9f + rnd.nextFloat() * 1.6f
@@ -200,7 +200,7 @@ class SkyDirector(seed: Int) {
         // Nur der allererste steht schon im Bild, alle anderen kommen vom Rand
         val x = if (first || cell == Fig.KITE) -dir * h * 0.6f else -dir * (h + size * 0.6f)
         val turn = when (cell) { Fig.ASTRONAUT -> 0.1f * dir; Fig.ASTEROID -> 0.35f * dir; Fig.SAT_GOLD, Fig.SAT_DISH -> 0.04f * dir; else -> 0f }
-        return Craft(cell, x, mid(z) + tall(z) * (0.1f + rnd.nextFloat() * 0.5f), z, size, dir * speed, 0f, 0.4f, turn, rnd.nextFloat() * 6f)
+        return Craft(cell, x, mid(z) + tall(z) * (0.1f + rnd.nextFloat() * 0.5f), z, size, dir * speed * 1.4f, 0f, 0.4f, turn, rnd.nextFloat() * 6f)
     }
 
     companion object {
