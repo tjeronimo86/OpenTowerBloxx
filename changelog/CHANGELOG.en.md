@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4 – December 17, 2026
+- All-new look: warm sky, soft clouds and real shadows
+- Colourful mix of floors with iron balconies, flower boxes, lit windows and glazed lofts
+- The tower now stands in a neighbourhood with streets, houses, trees, fences and street lamps
+- The crane block hangs from four ropes with a hook
+- New glass HUD with combo bar, lives, residents and height
+- "PERFECT!" with light rays and confetti
+- Windows glow at night
+
 ## 1.3 – December 17, 2026
 - New game feel modelled on the original: the crane flies an ellipse and barely speeds up with height
 - Towers sway more the higher they get and the block gradually hangs higher; a combo calms the tower

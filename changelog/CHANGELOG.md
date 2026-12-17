@@ -1,5 +1,14 @@
 # Update-Verlauf
 
+## 1.4 – 17. Dezember 2026
+- Ganz neuer Look: warmer Himmel, weiche Wolken und echte Schatten
+- Bunt gemischte Stockwerke mit Eisenbalkonen, Blumenkästen, beleuchteten Fenstern und verglasten Lofts
+- Der Turm steht jetzt in einem Wohnviertel mit Straßen, Häusern, Bäumen, Zäunen und Laternen
+- Der Kranblock hängt an vier Seilen mit Haken
+- Neues Glas-HUD mit Kombo-Leiste, Leben, Einwohnern und Höhe
+- „PERFEKT!“ mit Lichtstrahlen und Konfetti
+- Bei Nacht leuchten die Fenster
+
 ## 1.3 – 17. Dezember 2026
 - Neues Spielgefühl nach dem Vorbild des Originals: Der Kran fliegt eine Ellipse und wird mit der Höhe kaum schneller
 - Türme schwanken mit der Höhe immer stärker, der Block hängt nach und nach höher; eine Kombo beruhigt den Turm

@@ -96,22 +96,33 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         const val SWAY_MAX = 1.6f
         const val BALCONY_BONUS = 50
         private const val CARRY = 0.35f
+
+        const val STYLE_LOFT = 2
+        const val STYLE_DOOR = 3
+        const val STYLE_BALCONY = 4
+        const val STYLES = 5
+
+        /** Bunt gemischte Haustypen, nie zwei gleiche uebereinander. */
+        private val MIX = listOf(
+            Kind.BLUE, Kind.RED, Kind.YELLOW, Kind.BLUE, Kind.GREEN, Kind.YELLOW, Kind.RED,
+            Kind.BLUE, Kind.YELLOW, Kind.GREEN, Kind.RED,
+        )
     }
 
-    class Floor(val off: Float, val kind: Kind, val door: Boolean, val residents: Int, val perfect: Boolean, val balcony: Boolean = false) {
+    class Floor(val off: Float, val kind: Kind, val door: Boolean, val residents: Int, val perfect: Boolean, val style: Int = 0) {
         var squash = 0f
     }
 
     class Debris(
         var x: Float, var y: Float, var vx: Float, var vy: Float,
-        var rot: Float, val spin: Float, val kind: Kind, val balcony: Boolean,
+        var rot: Float, val spin: Float, val kind: Kind, val style: Int,
     )
 
     class Para(var x: Float, var y: Float, val z: Float, val variant: Int, val phase: Float) {
         var done = false
     }
 
-    /** Partikel: 0 = Wolke/Staub, 1 = Stern, 2 = Funkeln */
+    /** Partikel: 0 = Wolke/Staub, 1 = Stern, 2 = Funkeln, 3..6 = Konfetti, 7 = Lichtblitz */
     class Fx(
         var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float,
         val life: Float, val type: Int, val size: Float, var rot: Float, val spin: Float,
@@ -150,6 +161,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
     private var bvy = 0f
     var blockKind = config.kind; private set
     var blockBalcony = false; private set
+    var blockStyle = 0; private set
     var pivotX = 0f; private set
     var pivotY = 0f; private set
 
@@ -199,7 +211,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
 
     init {
         repeat(config.startFloors) { n ->
-            floors += Floor(0f, kindFor(n), door = n == 0, residents = 0, perfect = true, balcony = balconyAt(n))
+            floors += Floor(0f, kindFor(n), door = n == 0, residents = 0, perfect = true, style = styleFor(n))
             cum += 0f
         }
         perfects = config.startFloors
@@ -234,7 +246,15 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
     private fun topRest(): Float = if (cum.isEmpty()) 0f else cum.last()
 
     fun kindFor(n: Int): Kind =
-        if (config.cycleKinds) Kind.entries[(n / 10) % Kind.entries.size] else config.kind
+        if (config.cycleKinds) MIX[n % MIX.size] else config.kind
+
+    /** Fassade eines Stockwerks: Eingang, Balkonblock, Glas-Loft oder eine von zwei Wohnfassaden. */
+    fun styleFor(n: Int): Int = when {
+        n == 0 -> STYLE_DOOR
+        balconyAt(n) -> STYLE_BALCONY
+        n % 9 == 3 -> STYLE_LOFT
+        else -> (n + n / 4) % 2
+    }
 
     fun balconyAt(n: Int): Boolean = config.balconies && n % 10 == 5
 
@@ -377,6 +397,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
     private fun spawn() {
         blockKind = kindFor(floors.size)
         blockBalcony = balconyAt(floors.size)
+        blockStyle = styleFor(floors.size)
         swingT = rnd.nextFloat() * (2 * PI).toFloat()
         swingDir = if (rnd.nextBoolean()) 1f else -1f
         // Der Computer trifft meistens perfekt, manchmal bewusst daneben: zeigt Schwanken und Fehlwuerfe
@@ -425,7 +446,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         }
         // Das erste Stockwerk sitzt immer mittig auf dem Fundament
         val off = if (perfect || n == 0) 0f else dx
-        val floor = Floor(off, blockKind, door = n == 0, residents = gain, perfect = perfect, balcony = balcony)
+        val floor = Floor(off, blockKind, door = n == 0, residents = gain, perfect = perfect, style = blockStyle)
         floor.squash = 1f
         floors += floor
         cum += (if (cum.isEmpty()) 0f else cum.last()) + off
@@ -439,7 +460,11 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         val y = topSurface - H
         val cx = if (perfect) tx else bx
         puffs(cx, y, 6)
-        if (perfect) burst(cx, y + 0.6f, 8 + min(combo, 6) * 2)
+        if (perfect) {
+            burst(cx, y + 0.6f, 5 + min(combo, 6))
+            confetti(cx, y + 0.9f, 14 + min(combo, 6) * 3)
+            fx += Fx(cx, y + 0.6f, 1.3f, 0f, 0f, 0.7f, 7, 4.6f, 0f, 0f)
+        }
         spawnParas(min(1 + gain / 10, 5))
 
         events(this, GameEvent.LAND)
@@ -496,7 +521,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
 
     private fun miss(dx: Float) {
         val dir = if (dx == 0f) 1f else sign(dx)
-        debris += Debris(bx, by, bvx + dir * 1.6f, max(bvy, -2f), brot, dir * -3.2f, blockKind, blockBalcony)
+        debris += Debris(bx, by, bvx + dir * 1.6f, max(bvy, -2f), brot, dir * -3.2f, blockKind, blockStyle)
         combo = 0
         comboTimer = 0f
         missSerial++
@@ -605,6 +630,17 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         }
     }
 
+    private fun confetti(x: Float, y: Float, count: Int) {
+        repeat(count) {
+            val ang = rnd.nextFloat() * PI.toFloat()
+            val sp = 2f + rnd.nextFloat() * 3.5f
+            fx += Fx(
+                x + (rnd.nextFloat() - 0.5f) * 1.6f, y, 1.3f, cos(ang) * sp, sin(ang) * sp + 0.8f,
+                1.1f + rnd.nextFloat() * 0.7f, 3 + rnd.nextInt(4), 0.14f + rnd.nextFloat() * 0.1f, ang * 2f, (rnd.nextFloat() - 0.5f) * 14f,
+            )
+        }
+    }
+
     private fun updateFx(dt: Float) {
         val it = fx.iterator()
         while (it.hasNext()) {
@@ -617,7 +653,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
             f.x += f.vx * dt
             f.y += f.vy * dt
             f.rot += f.spin * dt
-            if (f.type == 1) f.vy -= 4f * dt else { f.vx *= exp(-2f * dt); f.vy *= exp(-1f * dt) }
+            if (f.type == 1 || f.type in 3..6) f.vy -= (if (f.type == 1) 4f else 5.5f) * dt else { f.vx *= exp(-2f * dt); f.vy *= exp(-1f * dt) }
         }
     }
 }

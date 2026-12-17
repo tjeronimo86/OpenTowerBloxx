@@ -84,6 +84,20 @@ data class Uv(val u0: Float, val v0: Float, val u1: Float, val v1: Float) {
 }
 
 class MeshBuilder {
+    /** Weiche Kugel, etwa fuer Laub und Pflanzen. */
+    fun ball(x: Float, y: Float, z: Float, rad: Float, uv: Uv, squash: Float = 1f, seg: Int = 9, rings: Int = 6) =
+        lathe(
+            List(rings + 1) {
+                val a = (Math.PI * it / rings - Math.PI / 2).toFloat()
+                (if (it == 0 || it == rings) 0f else rad * kotlin.math.cos(a)) to y + rad * squash * kotlin.math.sin(a)
+            },
+            seg, uv, x, z,
+        )
+
+    fun flat(x0: Float, z0: Float, x1: Float, z1: Float, y: Float, uv: Uv) = quad(
+        floatArrayOf(x0, y, z1), floatArrayOf(x1, y, z1), floatArrayOf(x1, y, z0), floatArrayOf(x0, y, z0), floatArrayOf(0f, 1f, 0f), uv,
+    )
+
     /**
      * Drehkoerper um die senkrechte Achse durch (cx, cz). Profil von unten nach oben als (Radius, Hoehe);
      * [smooth] rundet die Normalen, sonst bleiben die Flaechen kantig.
@@ -157,6 +171,46 @@ class MeshBuilder {
     fun build() = Mesh(f.toFloatArray())
 }
 
+/** Tiefenbild aus Sicht der Sonne. */
+class ShadowMap(val size: Int = 2048) {
+    private val fbo: Int
+    val tex: Int
+
+    init {
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        tex = ids[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
+        GLES30.glTexImage2D(
+            GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, size, size, 0,
+            GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null,
+        )
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_MODE, GLES30.GL_COMPARE_REF_TO_TEXTURE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_FUNC, GLES30.GL_LEQUAL)
+        GLES30.glGenFramebuffers(1, ids, 0)
+        fbo = ids[0]
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, tex, 0)
+        GLES30.glDrawBuffers(1, intArrayOf(GLES30.GL_NONE), 0)
+        GLES30.glReadBuffer(GLES30.GL_NONE)
+        val state = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        if (state != GLES30.GL_FRAMEBUFFER_COMPLETE) Log.e("TowerGl", "Schattenkarte: $state")
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+    }
+
+    fun begin() {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
+        GLES30.glViewport(0, 0, size, size)
+        GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
+    }
+
+    fun end() = GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+}
+
 object Tex {
     fun upload(bmp: Bitmap, repeat: Boolean = false, mipmap: Boolean = true): Int {
         val ids = IntArray(1)
@@ -182,24 +236,31 @@ object Shaders {
     const val LIT_VS = """#version 300 es
 uniform mat4 uVp;
 uniform mat4 uModel;
+uniform mat4 uLightVp;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
 out vec3 vNormal;
 out vec2 vUv;
 out vec3 vWorld;
+out vec3 vShadow;
 void main() {
     vec4 w = uModel * vec4(aPos, 1.0);
     vWorld = w.xyz;
     vNormal = mat3(uModel) * aNormal;
     vUv = aUv;
+    // Leicht entlang der Normale verschoben: verhindert Streifen im Schatten
+    vec4 s = uLightVp * vec4(w.xyz + normalize(vNormal) * 0.035, 1.0);
+    vShadow = s.xyz * 0.5 + 0.5;
     gl_Position = uVp * w;
 }
 """
 
     const val LIT_FS = """#version 300 es
-precision mediump float;
+precision highp float;
+precision highp sampler2DShadow;
 uniform sampler2D uTex;
+uniform sampler2DShadow uShadow;
 uniform vec3 uLightDir;
 uniform vec3 uLightColor;
 uniform vec3 uAmbient;
@@ -209,26 +270,57 @@ uniform vec2 uFog;
 uniform vec4 uTint;
 uniform vec2 uUvScale;
 uniform float uUnlit;
+uniform float uGlow;
 in vec3 vNormal;
 in vec2 vUv;
 in vec3 vWorld;
+in vec3 vShadow;
 out vec4 outColor;
+float shade() {
+    if (vShadow.x <= 0.0 || vShadow.x >= 1.0 || vShadow.y <= 0.0 || vShadow.y >= 1.0 || vShadow.z >= 1.0) return 1.0;
+    float e = 1.4 / 2048.0;
+    float sum = 0.0;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+        sum += texture(uShadow, vec3(vShadow.xy + vec2(float(i), float(j)) * e, vShadow.z - 0.0012));
+    // Zum Rand der Schattenkarte weich ausblenden
+    vec2 b = min(vShadow.xy, 1.0 - vShadow.xy);
+    return mix(1.0, sum / 9.0, smoothstep(0.0, 0.06, min(b.x, b.y)));
+}
 void main() {
     vec4 t = texture(uTex, vUv * uUvScale);
+    // Alpha unter 1 markiert leuchtende Fenster
+    float glow = clamp((1.0 - t.a) * 10.0, 0.0, 1.0);
+    t.rgb /= max(t.a, 0.5);
     vec3 n = normalize(vNormal);
-    float d = max(dot(n, uLightDir), 0.0);
+    float d = dot(n, uLightDir);
+    float direct = max(d, 0.0) * shade();
+    // Weiches Licht wie bei Knete: auch abgewandte Flaechen bekommen etwas ab
+    float wrap = clamp(d * 0.5 + 0.5, 0.0, 1.0) * 0.35;
     float hemi = 0.5 + 0.5 * n.y;
     vec3 base = t.rgb * uTint.rgb;
-    vec3 lit = base * (uAmbient * (0.75 + 0.35 * hemi) + uLightColor * d);
-    // Weiches Glanzlicht von oben
+    vec3 amb = mix(uAmbient * vec3(0.98, 0.9, 0.84), uAmbient * 1.12, hemi);
+    vec3 lit = base * (amb + uLightColor * (direct * 0.85 + wrap));
     vec3 v = normalize(uEye - vWorld);
     vec3 h = normalize(uLightDir + v);
-    lit += uLightColor * pow(max(dot(n, h), 0.0), 24.0) * 0.12;
+    lit += uLightColor * pow(max(dot(n, h), 0.0), 30.0) * 0.07 * direct;
     vec3 c = mix(lit, base, uUnlit);
+    c = mix(c, t.rgb * 1.12, glow * uGlow);
     float f = clamp((distance(vWorld, uEye) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
-    c = mix(c, uFogColor, f * f * 0.9);
-    outColor = vec4(c, t.a * uTint.a);
+    c = mix(c, uFogColor, (1.0 - (1.0 - f) * (1.0 - f)) * 0.9);
+    outColor = vec4(c, 1.0);
 }
+"""
+
+    const val DEPTH_VS = """#version 300 es
+uniform mat4 uVp;
+uniform mat4 uModel;
+layout(location = 0) in vec3 aPos;
+void main() { gl_Position = uVp * uModel * vec4(aPos, 1.0); }
+"""
+
+    const val DEPTH_FS = """#version 300 es
+precision mediump float;
+void main() { }
 """
 
     const val SPRITE_VS = """#version 300 es

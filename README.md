@@ -23,7 +23,7 @@ Schiefe Blöcke bringen den Turm ins Schwanken, daneben gefallene kosten ein Leb
 
 ## Technik
 
-- 3D-Grafik mit eigenem OpenGL-Renderer: Blöcke mit Gesims, Skyline, Wolken, Fallschirmspringer, Partikel
+- 3D-Grafik mit eigenem OpenGL-Renderer: Schattenkarte, Wohnviertel, Skyline, Wolken, Fallschirmspringer, Partikel
 - Alle Texturen werden zur Laufzeit gezeichnet, alle Klänge und die Musik per Synthese erzeugt; die App enthält keine fremden Grafiken oder Aufnahmen
 - Tag- und Nachtdarstellung (System, Tag, Nacht)
 - „Was ist neu“ und Update-Suche über GitHub-Releases

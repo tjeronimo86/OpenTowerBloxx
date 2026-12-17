@@ -36,7 +36,7 @@ object Art {
     private fun light(c: Int, t: Float) = mix(c, Color.WHITE, t)
     private fun dark(c: Int, t: Float) = mix(c, Color.BLACK, t)
 
-    private const val OUTLINE = 0xFF2A2638.toInt()
+    private const val OUTLINE = 0xFF5A463C.toInt()
 
     class Palette(
         val wall: Int, val wallDark: Int, val trim: Int, val trimDark: Int,
@@ -45,22 +45,29 @@ object Art {
 
     fun palette(kind: Kind) = when (kind) {
         Kind.BLUE -> Palette(
-            0xFF5AB4EF.toInt(), 0xFF2F7DC6.toInt(), 0xFFF0F8FF.toInt(), 0xFFA8C8E8.toInt(),
-            0xFF1F3B63.toInt(), 0xFFD9F7FF.toInt(), 0xFF3B93D6.toInt(), 0xFFFFC531.toInt(),
+            0xFF4C8FC6.toInt(), 0xFF37709F.toInt(), TRIM, TRIM_DARK,
+            FRAME, 0xFF7FA6BE.toInt(), 0xFF3F6079.toInt(), 0xFFD9523F.toInt(),
         )
         Kind.RED -> Palette(
-            0xFFE6693F.toInt(), 0xFFB5432A.toInt(), 0xFFF8E0B4.toInt(), 0xFFD3AE78.toInt(),
-            0xFFFFFFFF.toInt(), 0xFFC6F1FF.toInt(), 0xFF3778C6.toInt(), 0xFF5DB85F.toInt(),
+            0xFFE0603F.toInt(), 0xFFB84A30.toInt(), TRIM, TRIM_DARK,
+            FRAME, 0xFF7FA6BE.toInt(), 0xFF3F6079.toInt(), 0xFFD9523F.toInt(),
         )
         Kind.GREEN -> Palette(
-            0xFF55C963.toInt(), 0xFF2E9140.toInt(), 0xFFEEFFE6.toInt(), 0xFFA3D69C.toInt(),
-            0xFF1D5C35.toInt(), 0xFFC4FFF2.toInt(), 0xFF17A985.toInt(), 0xFFFF8A3D.toInt(),
+            0xFF3FA08F.toInt(), 0xFF2E7C70.toInt(), TRIM, TRIM_DARK,
+            FRAME, 0xFF7FA6BE.toInt(), 0xFF3F6079.toInt(), 0xFFF0A23C.toInt(),
         )
         Kind.YELLOW -> Palette(
-            0xFFF5CC55.toInt(), 0xFFD0982A.toInt(), 0xFFFFF7DA.toInt(), 0xFFE2C688.toInt(),
-            0xFF8A4B1C.toInt(), 0xFFDDF4FF.toInt(), 0xFF4A8BD0.toInt(), 0xFFE84A5F.toInt(),
+            0xFFF0A540.toInt(), 0xFFCF822A.toInt(), TRIM, TRIM_DARK,
+            FRAME, 0xFF7FA6BE.toInt(), 0xFF3F6079.toInt(), 0xFFD9523F.toInt(),
         )
     }
+
+    private const val TRIM = 0xFFEDE3D4.toInt()
+    private const val TRIM_DARK = 0xFFC8BBA8.toInt()
+    private const val FRAME = 0xFFF1E9DC.toInt()
+
+    /** Sanfte Kante statt dicker Comic-Kontur. */
+    private fun soft(w: Float) = stroke(alpha(OUTLINE, 0.32f), w * 0.5f)
 
     private fun paint() = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -84,401 +91,294 @@ object Art {
 
     // ------------------------------------------------------------ Gebaeudeatlas
 
-    /** Atlas 1024 x 1536: Fassade, Fassade mit Tuer, Dachflaeche, Gesims. */
+    /**
+     * Atlas 1024 x 2560: zwei Wohnfassaden, Glas-Loft, Eingang, darunter Dachflaeche,
+     * Gesims, Eisen, Terrakotta und Laub.
+     */
     const val ATLAS_W = 1024
-    const val ATLAS_H = 1536
-    val UV_FACADE = Uv.px(0, 0, 1024, 512, ATLAS_W, ATLAS_H)
-    val UV_DOOR = Uv.px(0, 512, 1024, 1024, ATLAS_W, ATLAS_H)
-    val UV_TOP = Uv.px(0, 1024, 512, 1536, ATLAS_W, ATLAS_H)
-    val UV_STONE = Uv.px(512, 1024, 1024, 1536, ATLAS_W, ATLAS_H)
+    const val ATLAS_H = 2560
+    private fun face(i: Int) = Uv.px(0, i * 512, 1024, (i + 1) * 512, ATLAS_W, ATLAS_H)
+    val UV_FACES = List(4) { face(it) }
+    val UV_TOP = Uv.px(0, 2048, 512, 2560, ATLAS_W, ATLAS_H)
+    val UV_STONE = Uv.px(512, 2048, 768, 2560, ATLAS_W, ATLAS_H)
+    val UV_IRON = Uv.px(768, 2048, 896, 2304, ATLAS_W, ATLAS_H, 12)
+    val UV_TERRA = Uv.px(896, 2048, 1024, 2304, ATLAS_W, ATLAS_H, 12)
+    val UV_PLANT = Uv.px(768, 2304, 1024, 2560, ATLAS_W, ATLAS_H, 12)
+
+    /** Mitte der drei Fensterachsen in Pixeln. */
+    val BAYS = floatArrayOf(222f, 512f, 802f)
+    const val WIN_W = 148f
+    const val WIN_TOP = 128f
+    const val WIN_BOTTOM = 366f
 
     fun blockAtlas(kind: Kind): Bitmap {
         val bmp = Bitmap.createBitmap(ATLAS_W, ATLAS_H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = palette(kind)
         val rnd = Random(kind.ordinal * 31 + 7)
-        c.save(); c.clipRect(0, 0, 1024, 512); facade(c, p, kind, rnd, door = false); c.restore()
-        c.save(); c.translate(0f, 512f); c.clipRect(0, 0, 1024, 512); facade(c, p, kind, rnd, door = true); c.restore()
-        c.save(); c.translate(0f, 1024f); c.clipRect(0, 0, 512, 512); roofDeck(c, p, rnd); c.restore()
-        c.save(); c.translate(512f, 1024f); c.clipRect(0, 0, 512, 512); cornice(c, p); c.restore()
+        for (i in 0..3) {
+            c.save(); c.translate(0f, i * 512f); c.clipRect(0, 0, 1024, 512); facade(c, p, kind, rnd, i); c.restore()
+        }
+        c.save(); c.translate(0f, 2048f); c.clipRect(0, 0, 512, 512); roofDeck(c, p, rnd); c.restore()
+        c.save(); c.translate(512f, 2048f); c.clipRect(0, 0, 256, 512); cornice(c, rnd); c.restore()
+        c.drawRect(768f, 2048f, 896f, 2304f, vGrad(2048f, 2304f, 0xFF66625F.toInt(), 0xFF4C4947.toInt()))
+        c.drawRect(896f, 2048f, 1024f, 2304f, vGrad(2048f, 2304f, 0xFFC0764C.toInt(), 0xFF99562F.toInt()))
+        c.save(); c.translate(768f, 2304f); c.clipRect(0, 0, 256, 256)
+        c.drawRect(0f, 0f, 256f, 256f, vGrad(0f, 256f, 0xFFA2CF5C.toInt(), 0xFF4F8F38.toInt()))
+        repeat(70) {
+            c.drawCircle(rnd.nextFloat() * 256f, rnd.nextFloat() * 256f, 6f + rnd.nextFloat() * 10f, fill(alpha(if (rnd.nextBoolean()) 0xFFC7E57E.toInt() else 0xFF3F7F32.toInt(), 0.35f)))
+        }
+        c.restore()
         return bmp
     }
 
-    private fun facade(c: Canvas, p: Palette, kind: Kind, rnd: Random, door: Boolean) {
+    /** 0: Balkontuer, Fenster, Blumenfenster. 1: drei Fenster. 2: Glas-Loft. 3: Eingang mit Schaufenstern. */
+    private fun facade(c: Canvas, p: Palette, kind: Kind, rnd: Random, style: Int) {
         val w = 1024f
         val h = 512f
-        c.drawRect(0f, 0f, w, h, vGrad(0f, h, light(p.wall, 0.14f), mix(p.wall, p.wallDark, 0.35f)))
-
-        when (kind) {
-            Kind.RED -> bricks(c, p, rnd)
-            Kind.BLUE -> {
-                var y = 60f
-                while (y < 470f) {
-                    c.drawRect(0f, y, w, y + 4f, fill(alpha(p.wallDark, 0.45f)))
-                    c.drawRect(0f, y + 4f, w, y + 7f, fill(alpha(Color.WHITE, 0.18f)))
-                    y += 30f
-                }
+        wall(c, p, rnd, bricks = style == 1 && (kind == Kind.RED || kind == Kind.YELLOW))
+        // Ecksteine
+        for (left in listOf(true, false)) quoins(c, if (left) 0f else w - 74f, left)
+        when (style) {
+            0 -> {
+                balconyDoor(c, p, BAYS[0])
+                window(c, BAYS[1], WIN_W, WIN_TOP, WIN_BOTTOM, lit = true, rnd)
+                window(c, BAYS[2], WIN_W, WIN_TOP, WIN_BOTTOM, lit = false, rnd)
             }
-            Kind.GREEN -> {
-                var x = 64f
-                while (x < w) {
-                    c.drawRect(x, 0f, x + 5f, h, fill(alpha(p.wallDark, 0.4f)))
-                    c.drawRect(x + 5f, 0f, x + 8f, h, fill(alpha(Color.WHITE, 0.2f)))
-                    x += 128f
-                }
+            1 -> {
+                window(c, BAYS[0], WIN_W, WIN_TOP, WIN_BOTTOM, lit = kind == Kind.RED || kind == Kind.GREEN, rnd)
+                window(c, BAYS[1], WIN_W, WIN_TOP, WIN_BOTTOM, lit = false, rnd)
+                window(c, BAYS[2], WIN_W, WIN_TOP, WIN_BOTTOM, lit = kind == Kind.BLUE || kind == Kind.YELLOW, rnd)
             }
-            Kind.YELLOW -> repeat(2600) {
-                val x = rnd.nextFloat() * w
-                val y = rnd.nextFloat() * h
-                val dot = if (rnd.nextBoolean()) alpha(Color.WHITE, 0.16f) else alpha(p.wallDark, 0.18f)
-                c.drawCircle(x, y, 1.5f + rnd.nextFloat() * 2.5f, fill(dot))
+            2 -> loft(c, p, rnd)
+            else -> {
+                window(c, 218f, 196f, 150f, 400f, lit = false, rnd)
+                window(c, 806f, 196f, 150f, 400f, lit = true, rnd)
+                entrance(c, p)
             }
         }
-
-        // Ecklisenen geben der Kante Tiefe
-        pilaster(c, p, kind, 0f, 58f, true)
-        pilaster(c, p, kind, w - 58f, w, false)
-
-        if (door) {
-            smallWindow(c, p, kind, rnd, 190f)
-            smallWindow(c, p, kind, rnd, w - 190f)
-            entrance(c, p, kind)
-        } else {
-            when (kind) {
-                Kind.GREEN -> bayWindow(c, p, rnd)
-                Kind.BLUE -> {
-                    rectWindow(c, p, rnd, 300f, 262f, 120f, 372f, shutters = true)
-                    rectWindow(c, p, rnd, w - 300f, 262f, 120f, 372f, shutters = true)
-                }
-                else -> {
-                    archWindow(c, p, rnd, 300f, 250f, 108f, 392f, flowers = rnd.nextFloat() < 0.8f)
-                    archWindow(c, p, rnd, w - 300f, 250f, 108f, 392f, flowers = rnd.nextFloat() < 0.6f)
-                }
-            }
-        }
-
-        // Fries oben mit Zahnschnitt, Sockel unten
-        c.drawRect(0f, 0f, w, 36f, vGrad(0f, 36f, light(p.trim, 0.2f), p.trim))
-        c.drawRect(0f, 36f, w, 40f, fill(dark(p.trimDark, 0.15f)))
-        var x = 8f
-        while (x < w) {
-            c.drawRect(x, 40f, x + 20f, 56f, fill(p.trimDark))
-            c.drawRect(x, 52f, x + 20f, 56f, fill(dark(p.trimDark, 0.25f)))
-            x += 34f
-        }
-        c.drawRect(0f, 56f, w, 92f, vGrad(56f, 92f, alpha(Color.BLACK, 0.28f), alpha(Color.BLACK, 0f)))
-        c.drawRect(0f, 466f, w, 470f, fill(alpha(Color.WHITE, 0.5f)))
-        c.drawRect(0f, 470f, w, h, vGrad(470f, h, p.trimDark, dark(p.trimDark, 0.3f)))
-        c.drawRect(0f, 430f, w, 466f, vGrad(430f, 466f, alpha(Color.BLACK, 0f), alpha(Color.BLACK, 0.18f)))
-        // Kanten etwas dunkler: wirkt wie Umgebungsverdeckung
-        c.drawRect(0f, 0f, 26f, h, hGrad(0f, 26f, alpha(Color.BLACK, 0.25f), alpha(Color.BLACK, 0f)))
-        c.drawRect(w - 26f, 0f, w, h, hGrad(w - 26f, w, alpha(Color.BLACK, 0f), alpha(Color.BLACK, 0.25f)))
+        // Gesims oben, Sockel unten, weiche Abschattung an den Raendern
+        c.drawRect(0f, 0f, w, 34f, vGrad(0f, 34f, light(TRIM, 0.35f), TRIM))
+        c.drawRect(0f, 30f, w, 34f, fill(TRIM_DARK))
+        c.drawRect(0f, 34f, w, 84f, vGrad(34f, 84f, alpha(0xFF4A2A1C.toInt(), 0.34f), alpha(0xFF4A2A1C.toInt(), 0f)))
+        c.drawRect(0f, 470f, w, h, vGrad(470f, h, TRIM, TRIM_DARK))
+        c.drawRect(0f, 466f, w, 470f, fill(alpha(0xFF4A2A1C.toInt(), 0.22f)))
     }
 
-    private fun bricks(c: Canvas, p: Palette, rnd: Random) {
-        val rowH = 28f
-        var row = 0
-        var y = 0f
-        while (y < 512f) {
-            var x = if (row % 2 == 0) 0f else -38f
-            while (x < 1024f) {
-                val tone = mix(p.wall, if (rnd.nextBoolean()) p.wallDark else Color.WHITE, rnd.nextFloat() * 0.18f)
-                val r = RectF(x + 3f, y + 3f, x + 73f, y + rowH - 1f)
-                c.drawRoundRect(r, 4f, 4f, fill(tone))
-                c.drawRect(r.left, r.top, r.right, r.top + 4f, fill(alpha(Color.WHITE, 0.16f)))
-                c.drawRect(r.left, r.bottom - 4f, r.right, r.bottom, fill(alpha(Color.BLACK, 0.12f)))
-                x += 76f
-            }
-            y += rowH
-            row++
+    private fun wall(c: Canvas, p: Palette, rnd: Random, bricks: Boolean) {
+        val base = if (bricks) mix(p.wall, 0xFF9C5A40.toInt(), 0.5f) else p.wall
+        c.drawRect(0f, 0f, 1024f, 512f, vGrad(0f, 512f, light(base, 0.06f), mix(base, p.wallDark, 0.35f)))
+        // Grosse weiche Flecken: gemalter Putz statt glatter Flaeche
+        repeat(26) {
+            val x = rnd.nextFloat() * 1024f
+            val y = rnd.nextFloat() * 512f
+            val r = 50f + rnd.nextFloat() * 110f
+            val col = if (rnd.nextBoolean()) light(base, 0.25f) else p.wallDark
+            c.drawCircle(x, y, r, paint().apply { shader = RadialGradient(x, y, r, alpha(col, 0.16f), alpha(col, 0f), Shader.TileMode.CLAMP) })
         }
-    }
-
-    private fun pilaster(c: Canvas, p: Palette, kind: Kind, x0: Float, x1: Float, left: Boolean) {
-        val shade = if (left) hGrad(x0, x1, light(p.trim, 0.1f), p.trimDark) else hGrad(x0, x1, p.trimDark, dark(p.trimDark, 0.12f))
-        c.drawRect(x0, 0f, x1, 512f, shade)
-        if (kind == Kind.RED || kind == Kind.YELLOW) {
-            var y = 60f
-            var i = 0
+        fun brick(x: Float, y: Float) {
+            val b = RectF(x + 2f, y + 2f, x + 54f, y + 22f)
+            val tone = mix(base, if (rnd.nextBoolean()) p.wallDark else light(base, 0.4f), 0.12f + rnd.nextFloat() * 0.3f)
+            c.drawRoundRect(b, 4f, 4f, fill(tone))
+            c.drawRect(b.left + 2f, b.bottom - 3f, b.right - 2f, b.bottom, fill(alpha(0xFF4A2A1C.toInt(), 0.16f)))
+        }
+        if (bricks) {
+            var row = 0
+            var y = 34f
             while (y < 470f) {
-                val wide = i % 2 == 0
-                val l = if (left) x0 else if (wide) x0 - 18f else x0
-                val r = if (left) (if (wide) x1 + 18f else x1) else x1
-                c.drawRoundRect(RectF(l, y + 3f, r, y + 46f), 6f, 6f, fill(if (wide) light(p.trim, 0.05f) else p.trimDark))
-                c.drawRect(l, y + 42f, r, y + 46f, fill(alpha(Color.BLACK, 0.15f)))
-                y += 52f
-                i++
+                var x = if (row % 2 == 0) 0f else -28f
+                while (x < 1024f) { brick(x, y); x += 56f }
+                y += 24f
+                row++
+            }
+        } else {
+            // Einzelne Ziegelgruppen schauen aus dem Putz
+            for ((gx, gy) in listOf(350f to 240f, 640f to 396f, 654f to 120f, 366f to 420f)) {
+                val ox = gx + rnd.nextFloat() * 20f
+                brick(ox, gy); brick(ox + 28f, gy + 24f); if (rnd.nextBoolean()) brick(ox - 26f, gy + 24f)
             }
         }
-        val edge = if (left) x1 else x0
-        c.drawRect(edge - 2f, 0f, edge + 2f, 512f, fill(alpha(OUTLINE, 0.35f)))
     }
 
-    private fun glass(c: Canvas, p: Palette, path: Path, top: Float, bottom: Float, rnd: Random) {
-        c.drawPath(path, vGrad(top, bottom, p.glassTop, p.glassBottom))
-        c.save()
-        c.clipPath(path)
-        // Vorhaenge in manchen Fenstern
-        if (rnd.nextFloat() < 0.45f) {
-            val curtain = listOf(0xFFFF8FB1.toInt(), 0xFFFFB347.toInt(), 0xFFB39DFF.toInt(), 0xFFFFFFFF.toInt(), 0xFF7FE0C7.toInt())[rnd.nextInt(5)]
-            val b = RectF()
-            path.computeBounds(b, true)
-            val cw = b.width() * 0.22f
-            for (side in 0..1) {
-                val l = if (side == 0) b.left else b.right - cw
-                c.drawRect(l, b.top, l + cw, b.bottom, vGrad(b.top, b.bottom, light(curtain, 0.2f), dark(curtain, 0.1f)))
-                var fx = l + 10f
-                while (fx < l + cw) {
-                    c.drawRect(fx, b.top, fx + 4f, b.bottom, fill(alpha(Color.BLACK, 0.12f)))
-                    fx += 16f
-                }
-            }
-        }
-        // Spiegelungen
-        val b = RectF()
-        path.computeBounds(b, true)
-        val ref = Path().apply {
-            moveTo(b.left + b.width() * 0.15f, b.bottom)
-            lineTo(b.left + b.width() * 0.45f, b.bottom)
-            lineTo(b.left + b.width() * 0.95f, b.top)
-            lineTo(b.left + b.width() * 0.65f, b.top)
-            close()
-        }
-        c.drawPath(ref, fill(alpha(Color.WHITE, 0.28f)))
-        val ref2 = Path().apply {
-            moveTo(b.left + b.width() * 0.52f, b.bottom)
-            lineTo(b.left + b.width() * 0.6f, b.bottom)
-            lineTo(b.left + b.width() * 1.1f, b.top)
-            lineTo(b.left + b.width() * 1.02f, b.top)
-            close()
-        }
-        c.drawPath(ref2, fill(alpha(Color.WHITE, 0.22f)))
-        c.drawRect(b.left, b.top, b.right, b.top + 34f, vGrad(b.top, b.top + 34f, alpha(Color.BLACK, 0.3f), alpha(Color.BLACK, 0f)))
-        c.restore()
-    }
-
-    private fun archPath(cx: Float, w: Float, top: Float, bottom: Float, grow: Float = 0f): Path {
-        val l = cx - w / 2 - grow
-        val r = cx + w / 2 + grow
-        val rad = (r - l) / 2
-        return Path().apply {
-            moveTo(l, bottom + grow)
-            lineTo(l, top + rad - grow)
-            arcTo(RectF(l, top - grow, r, top - grow + 2 * rad), 180f, 180f)
-            lineTo(r, bottom + grow)
-            close()
+    private fun quoins(c: Canvas, x: Float, left: Boolean) {
+        c.drawRect(if (left) x else x - 8f, 34f, if (left) x + 82f else x + 74f, 470f, fill(alpha(0xFF4A2A1C.toInt(), 0.16f)))
+        var y = 34f
+        var i = 0
+        while (y < 470f) {
+            val r = RectF(x, y, x + 74f, y + 72.6f)
+            c.drawRect(r, vGrad(r.top, r.bottom, light(TRIM, if (i % 2 == 0) 0.25f else 0.1f), mix(TRIM, TRIM_DARK, 0.45f)))
+            c.drawRect(r.left, r.bottom - 4f, r.right, r.bottom, fill(alpha(0xFF6A5442.toInt(), 0.3f)))
+            y += 72.6f
+            i++
         }
     }
 
-    private fun sill(c: Canvas, p: Palette, cx: Float, w: Float, y: Float) {
-        c.drawRect(cx - w / 2 - 14f, y + 22f, cx + w / 2 + 14f, y + 44f, vGrad(y + 22f, y + 44f, alpha(Color.BLACK, 0.3f), alpha(Color.BLACK, 0f)))
-        c.drawRoundRect(RectF(cx - w / 2 - 22f, y, cx + w / 2 + 22f, y + 24f), 6f, 6f, vGrad(y, y + 24f, light(p.trim, 0.25f), p.trimDark))
-        c.drawRoundRect(RectF(cx - w / 2 - 22f, y, cx + w / 2 + 22f, y + 24f), 6f, 6f, stroke(alpha(OUTLINE, 0.4f), 3f))
+    /** Farbe mit leicht reduzierter Deckkraft: der Shader laesst diese Stellen leuchten. */
+    private fun glowPaint(y0: Float, y1: Float, c0: Int, c1: Int) = vGrad(y0, y1, alpha(c0, 0.9f), alpha(c1, 0.9f)).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
     }
 
-    private fun flowerBox(c: Canvas, p: Palette, rnd: Random, cx: Float, w: Float, y: Float) {
-        val box = RectF(cx - w / 2 + 6f, y - 30f, cx + w / 2 - 6f, y + 2f)
-        repeat(9) { i ->
-            val x = box.left + 14f + i * (box.width() - 28f) / 8f
-            c.drawCircle(x, box.top - 2f + rnd.nextFloat() * 6f, 18f + rnd.nextFloat() * 8f, fill(mix(0xFF3E9A3A.toInt(), 0xFF7BD35A.toInt(), rnd.nextFloat())))
-        }
-        repeat(10) {
-            val x = box.left + 10f + rnd.nextFloat() * (box.width() - 20f)
-            val fy = box.top - 14f + rnd.nextFloat() * 14f
-            val col = listOf(0xFFFF5D7A.toInt(), 0xFFFFE14D.toInt(), 0xFFFFFFFF.toInt(), 0xFFB98CFF.toInt())[rnd.nextInt(4)]
-            c.drawCircle(x, fy, 7f, fill(col))
-            c.drawCircle(x, fy, 2.5f, fill(0xFFFFB300.toInt()))
-        }
-        c.drawRoundRect(box, 6f, 6f, vGrad(box.top, box.bottom, 0xFFA8643A.toInt(), 0xFF6E3B1F.toInt()))
-        c.drawRoundRect(box, 6f, 6f, stroke(alpha(OUTLINE, 0.5f), 3f))
-    }
-
-    private fun archWindow(c: Canvas, p: Palette, rnd: Random, cx: Float, w: Float, top: Float, bottom: Float, flowers: Boolean) {
-        // Schatten des Rahmens auf die Wand
-        c.drawPath(archPath(cx + 6f, w, top + 8f, bottom + 6f, 20f), fill(alpha(Color.BLACK, 0.18f)))
-        c.drawPath(archPath(cx, w, top, bottom, 20f), vGrad(top, bottom, light(p.trim, 0.25f), p.trimDark))
-        c.drawPath(archPath(cx, w, top, bottom, 20f), stroke(alpha(OUTLINE, 0.55f), 4f))
-        // Schlussstein
-        val ks = Path().apply {
-            moveTo(cx - 22f, top - 24f); lineTo(cx + 22f, top - 24f); lineTo(cx + 14f, top + 12f); lineTo(cx - 14f, top + 12f); close()
-        }
-        val glassPath = archPath(cx, w, top, bottom)
-        glass(c, p, glassPath, top, bottom, rnd)
-        c.drawPath(glassPath, stroke(alpha(OUTLINE, 0.6f), 4f))
-        // Sprossen: Mittelpfosten, Kaempfer und Faecher im Bogen
-        val bar = fill(p.frame)
-        val rad = w / 2
-        c.drawRect(cx - 6f, top + 10f, cx + 6f, bottom, bar)
-        c.drawRect(cx - w / 2, top + rad, cx + w / 2, top + rad + 12f, bar)
-        for (k in 1..3) {
-            val a = PI - k * PI / 4
-            c.drawLine(cx, top + rad, cx + (rad * cos(a)).toFloat(), top + rad - (rad * sin(a)).toFloat(), stroke(p.frame, 8f))
-        }
-        c.drawRect(cx - w / 2, (top + rad + bottom) / 2 + 20f, cx + w / 2, (top + rad + bottom) / 2 + 28f, bar)
-        c.drawPath(ks, vGrad(top - 24f, top + 12f, light(p.trim, 0.3f), p.trimDark))
-        c.drawPath(ks, stroke(alpha(OUTLINE, 0.5f), 3f))
-        sill(c, p, cx, w, bottom + 8f)
-        if (flowers) flowerBox(c, p, rnd, cx, w, bottom + 8f)
-    }
-
-    private fun rectWindow(c: Canvas, p: Palette, rnd: Random, cx: Float, w: Float, top: Float, bottom: Float, shutters: Boolean) {
-        if (shutters) {
-            for (side in listOf(-1f, 1f)) {
-                val l = if (side < 0) cx - w / 2 - 82f else cx + w / 2 + 22f
-                val r = RectF(l, top - 6f, l + 60f, bottom + 6f)
-                c.drawRoundRect(r, 6f, 6f, vGrad(r.top, r.bottom, light(p.accent, 0.15f), dark(p.accent, 0.15f)))
-                var y = r.top + 14f
-                while (y < r.bottom - 8f) {
-                    c.drawRect(r.left + 8f, y, r.right - 8f, y + 5f, fill(alpha(Color.BLACK, 0.2f)))
-                    c.drawRect(r.left + 8f, y + 5f, r.right - 8f, y + 8f, fill(alpha(Color.WHITE, 0.3f)))
-                    y += 22f
-                }
-                c.drawRoundRect(r, 6f, 6f, stroke(alpha(OUTLINE, 0.55f), 4f))
-            }
-        }
-        val outer = RectF(cx - w / 2 - 20f, top - 20f, cx + w / 2 + 20f, bottom + 8f)
-        c.drawRoundRect(RectF(outer.left + 6f, outer.top + 8f, outer.right + 6f, outer.bottom + 8f), 14f, 14f, fill(alpha(Color.BLACK, 0.18f)))
-        c.drawRoundRect(outer, 14f, 14f, vGrad(outer.top, outer.bottom, light(p.trim, 0.3f), p.trimDark))
-        c.drawRoundRect(outer, 14f, 14f, stroke(alpha(OUTLINE, 0.55f), 4f))
-        val gp = Path().apply { addRoundRect(RectF(cx - w / 2, top, cx + w / 2, bottom), 8f, 8f, Path.Direction.CW) }
-        glass(c, p, gp, top, bottom, rnd)
-        c.drawPath(gp, stroke(alpha(OUTLINE, 0.6f), 4f))
-        c.drawRect(cx - 8f, top, cx + 8f, bottom, fill(p.frame))
-        c.drawRect(cx - w / 2, top + (bottom - top) * 0.42f, cx + w / 2, top + (bottom - top) * 0.42f + 12f, fill(p.frame))
-        sill(c, p, cx, w, bottom + 8f)
-    }
-
-    private fun bayWindow(c: Canvas, p: Palette, rnd: Random) {
-        val l = 110f
-        val r = 914f
-        val top = 104f
-        val bottom = 404f
-        c.drawRoundRect(RectF(l - 14f, top - 4f, r + 26f, bottom + 30f), 18f, 18f, fill(alpha(Color.BLACK, 0.2f)))
-        c.drawRoundRect(RectF(l - 22f, top - 22f, r + 22f, bottom + 18f), 18f, 18f, vGrad(top, bottom, light(p.trim, 0.3f), p.trimDark))
-        c.drawRoundRect(RectF(l - 22f, top - 22f, r + 22f, bottom + 18f), 18f, 18f, stroke(alpha(OUTLINE, 0.55f), 4f))
-        val gp = Path().apply { addRoundRect(RectF(l, top, r, bottom), 10f, 10f, Path.Direction.CW) }
-        glass(c, p, gp, top, bottom, rnd)
-        c.drawPath(gp, stroke(alpha(OUTLINE, 0.6f), 4f))
-        val seg = (r - l) / 4
-        for (i in 1..3) {
-            val x = l + seg * i
-            c.drawRect(x - 9f, top, x + 9f, bottom, fill(p.frame))
-            c.drawRect(x - 9f, top, x - 4f, bottom, fill(alpha(Color.WHITE, 0.25f)))
-        }
-        c.drawRect(l, top + 96f, r, top + 108f, fill(p.frame))
-        // Blumen auf dem Sims zwischen den Scheiben
-        c.drawRect(l - 30f, bottom + 18f, r + 30f, bottom + 40f, vGrad(bottom + 18f, bottom + 40f, light(p.trim, 0.2f), p.trimDark))
-    }
-
-    private fun smallWindow(c: Canvas, p: Palette, kind: Kind, rnd: Random, cx: Float) {
-        when (kind) {
-            Kind.RED, Kind.YELLOW -> archWindow(c, p, rnd, cx, 150f, 150f, 360f, flowers = false)
-            else -> rectWindow(c, p, rnd, cx, 160f, 160f, 360f, shutters = false)
-        }
-    }
-
-    private fun entrance(c: Canvas, p: Palette, kind: Kind) {
-        val cx = 512f
-        val w = 250f
-        val top = 150f
-        val bottom = 470f
-        val arched = kind == Kind.RED || kind == Kind.YELLOW
-        val outer = if (arched) archPath(cx, w, top, bottom, 26f) else Path().apply {
-            addRoundRect(RectF(cx - w / 2 - 26f, top - 26f, cx + w / 2 + 26f, bottom), 14f, 14f, Path.Direction.CW)
-        }
-        c.drawPath(outer, vGrad(top, bottom, light(p.trim, 0.3f), p.trimDark))
-        c.drawPath(outer, stroke(alpha(OUTLINE, 0.6f), 4f))
-        val inner = if (arched) archPath(cx, w, top, bottom) else Path().apply { addRect(RectF(cx - w / 2, top, cx + w / 2, bottom), Path.Direction.CW) }
-        c.drawPath(inner, vGrad(top, bottom, 0xFF9A5A32.toInt(), 0xFF5E331B.toInt()))
-        c.save()
-        c.clipPath(inner)
-        // Zwei Fluegel mit Kassetten und Glas oben
-        c.drawRect(cx - 4f, top, cx + 4f, bottom, fill(0xFF3E2213.toInt()))
-        for (side in listOf(-1f, 1f)) {
-            val l = if (side < 0) cx - w / 2 + 22f else cx + 22f
-            val glassR = RectF(l, top + (if (arched) 70f else 30f), l + w / 2 - 44f, top + 170f)
-            c.drawRoundRect(glassR, 8f, 8f, vGrad(glassR.top, glassR.bottom, p.glassTop, p.glassBottom))
-            c.drawRoundRect(glassR, 8f, 8f, stroke(0xFF3E2213.toInt(), 5f))
-            val panel = RectF(l, top + 196f, l + w / 2 - 44f, bottom - 28f)
-            c.drawRoundRect(panel, 8f, 8f, fill(alpha(Color.BLACK, 0.18f)))
-            c.drawRoundRect(RectF(panel.left + 6f, panel.top + 6f, panel.right - 6f, panel.bottom - 6f), 6f, 6f, fill(alpha(Color.WHITE, 0.08f)))
-        }
-        c.restore()
-        c.drawPath(inner, stroke(alpha(OUTLINE, 0.7f), 5f))
-        c.drawCircle(cx - 20f, 330f, 9f, fill(0xFFFFD34D.toInt()))
-        c.drawCircle(cx + 20f, 330f, 9f, fill(0xFFFFD34D.toInt()))
-        // Vordach bei den modernen Haeusern, Laternen links und rechts
-        if (!arched) {
-            val aw = Path().apply {
-                moveTo(cx - w / 2 - 60f, top - 30f); lineTo(cx + w / 2 + 60f, top - 30f)
-                lineTo(cx + w / 2 + 90f, top + 40f); lineTo(cx - w / 2 - 90f, top + 40f); close()
-            }
-            c.save()
-            c.clipPath(aw)
-            var x = cx - w / 2 - 100f
-            var i = 0
-            while (x < cx + w / 2 + 100f) {
-                c.drawRect(x, top - 40f, x + 34f, top + 50f, fill(if (i % 2 == 0) p.accent else Color.WHITE))
-                x += 34f
-                i++
-            }
-            c.drawRect(cx - 300f, top + 20f, cx + 300f, top + 40f, fill(alpha(Color.BLACK, 0.18f)))
-            c.restore()
-            c.drawPath(aw, stroke(alpha(OUTLINE, 0.6f), 4f))
-        }
-        for (lx in listOf(cx - w / 2 - 70f, cx + w / 2 + 70f)) {
-            c.drawCircle(lx, 260f, 44f, paint().apply {
-                shader = RadialGradient(lx, 260f, 44f, alpha(0xFFFFE9A0.toInt(), 0.7f), alpha(0xFFFFE9A0.toInt(), 0f), Shader.TileMode.CLAMP)
+    private fun pane(c: Canvas, r: RectF, lit: Boolean) {
+        if (lit) {
+            c.drawRect(r, glowPaint(r.top, r.bottom, 0xFFFFE6A6.toInt(), 0xFFF2B45E.toInt()))
+            c.drawCircle(r.centerX(), r.top + r.height() * 0.35f, r.width() * 0.4f, paint().apply {
+                shader = RadialGradient(r.centerX(), r.top + r.height() * 0.35f, r.width() * 0.4f, alpha(0xFFFFF8DC.toInt(), 0.8f), alpha(0xFFFFF8DC.toInt(), 0f), Shader.TileMode.CLAMP)
             })
-            c.drawRoundRect(RectF(lx - 16f, 236f, lx + 16f, 286f), 8f, 8f, fill(0xFFFFF1B8.toInt()))
-            c.drawRoundRect(RectF(lx - 16f, 236f, lx + 16f, 286f), 8f, 8f, stroke(0xFF2C2C35.toInt(), 6f))
-            c.drawRect(lx - 20f, 228f, lx + 20f, 238f, fill(0xFF2C2C35.toInt()))
+        } else {
+            c.drawRect(r, vGrad(r.top, r.bottom, 0xFF7CA3BA.toInt(), 0xFF3D5D75.toInt()))
+        }
+        // Schraeger Glanz
+        c.save()
+        c.clipRect(r)
+        val g = Path().apply {
+            moveTo(r.left + r.width() * 0.1f, r.bottom); lineTo(r.left + r.width() * 0.42f, r.bottom)
+            lineTo(r.right, r.top + r.height() * 0.1f); lineTo(r.right, r.top); lineTo(r.right - r.width() * 0.25f, r.top); close()
+        }
+        c.drawPath(g, fill(alpha(Color.WHITE, if (lit) 0.14f else 0.2f)))
+        c.drawRect(r.left, r.top, r.right, r.top + 26f, vGrad(r.top, r.top + 26f, alpha(0xFF2A1A20.toInt(), 0.38f), alpha(0xFF2A1A20.toInt(), 0f)))
+        c.drawRect(r.left, r.top, r.left + 12f, r.bottom, hGrad(r.left, r.left + 12f, alpha(0xFF2A1A20.toInt(), 0.28f), alpha(0xFF2A1A20.toInt(), 0f)))
+        c.restore()
+    }
+
+    private fun frameShadow(c: Canvas, r: RectF) {
+        for (k in 3 downTo 1) c.drawRoundRect(RectF(r.left + k * 2f, r.top + k * 5f, r.right + k * 5f, r.bottom + k * 5f), 8f, 8f, fill(alpha(0xFF4A2A1C.toInt(), 0.1f)))
+    }
+
+    /** Schlankes Fenster mit cremefarbenem Rahmen, Kreuzsprosse und Sims. */
+    private fun window(c: Canvas, cx: Float, w: Float, top: Float, bottom: Float, lit: Boolean, rnd: Random) {
+        val outer = RectF(cx - w / 2 - 22f, top - 26f, cx + w / 2 + 22f, bottom + 8f)
+        frameShadow(c, outer)
+        c.drawRoundRect(outer, 5f, 5f, vGrad(outer.top, outer.bottom, light(FRAME, 0.3f), mix(FRAME, TRIM_DARK, 0.4f)))
+        val g = RectF(cx - w / 2, top, cx + w / 2, bottom)
+        pane(c, g, lit)
+        if (rnd.nextFloat() < 0.4f) {
+            // Halb zugezogener Vorhang
+            val cw = w * 0.24f
+            for (l in listOf(g.left, g.right - cw)) c.drawRect(l, g.top, l + cw, g.bottom, vGrad(g.top, g.bottom, 0xFFF7E8D4.toInt(), 0xFFDDBB9A.toInt()))
+        }
+        val bar = fill(light(FRAME, 0.15f))
+        c.drawRect(cx - 5f, top, cx + 5f, bottom, bar)
+        val my = top + (bottom - top) * 0.46f
+        c.drawRect(g.left, my, g.right, my + 11f, bar)
+        c.drawRect(g.left, my + 11f, g.right, my + 17f, fill(alpha(0xFF2A1A20.toInt(), 0.22f)))
+        c.drawRect(g, soft(5f))
+        // Kopfleiste und Sims
+        c.drawRect(outer.left - 6f, outer.top - 10f, outer.right + 6f, outer.top + 8f, vGrad(outer.top - 10f, outer.top + 8f, light(FRAME, 0.5f), TRIM))
+        c.drawRect(outer.left - 10f, bottom + 6f, outer.right + 10f, bottom + 30f, vGrad(bottom + 6f, bottom + 30f, light(FRAME, 0.45f), TRIM_DARK))
+        c.drawRect(outer.left - 6f, bottom + 30f, outer.right + 6f, bottom + 52f, vGrad(bottom + 30f, bottom + 52f, alpha(0xFF4A2A1C.toInt(), 0.3f), alpha(0xFF4A2A1C.toInt(), 0f)))
+    }
+
+    private fun balconyDoor(c: Canvas, p: Palette, cx: Float) {
+        val w = 150f
+        val outer = RectF(cx - w / 2 - 22f, 100f, cx + w / 2 + 22f, 470f)
+        frameShadow(c, outer)
+        c.drawRect(outer, vGrad(100f, 470f, light(FRAME, 0.3f), mix(FRAME, TRIM_DARK, 0.4f)))
+        c.drawRect(cx - w / 2, 124f, cx + w / 2, 470f, vGrad(124f, 470f, 0xFFAA6C42.toInt(), 0xFF7E4A2A.toInt()))
+        pane(c, RectF(cx - w / 2 + 24f, 148f, cx + w / 2 - 24f, 330f), lit = true)
+        c.drawRect(cx - 4f, 148f, cx + 4f, 330f, fill(0xFF8A5230.toInt()))
+        c.drawRect(cx - w / 2 + 24f, 356f, cx + w / 2 - 24f, 446f, fill(alpha(0xFF3A1E0E.toInt(), 0.25f)))
+        c.drawCircle(cx + w / 2 - 14f, 342f, 7f, fill(0xFFF3CF7A.toInt()))
+        c.drawRect(outer.left - 6f, 90f, outer.right + 6f, 108f, vGrad(90f, 108f, light(FRAME, 0.5f), TRIM))
+    }
+
+    /** Durchgehend verglastes Stockwerk: dunkle Profile, warmes Wohnzimmer dahinter. */
+    private fun loft(c: Canvas, p: Palette, rnd: Random) {
+        val l = 60f
+        val r = 964f
+        val t = 60f
+        val b = 452f
+        c.drawRect(l, t, r, b, glowPaint(t, b, 0xFFFFE2A8.toInt(), 0xFFEFAF62.toInt()))
+        fun solid(x0: Float, y0: Float, x1: Float, y1: Float, col: Int, rad: Float = 8f) = c.drawRoundRect(RectF(x0, y0, x1, y1), rad, rad, fill(col))
+        // Boden, Teppich, Bilder
+        c.drawRect(l, 404f, r, b, vGrad(404f, b, 0xFFC98A52.toInt(), 0xFFA86C3C.toInt()))
+        for ((x, col) in listOf(250f to 0xFF7FB0A0.toInt(), 620f to 0xFFE08A62.toInt())) { solid(x, 150f, x + 90f, 220f, 0xFFF6EBD8.toInt(), 3f); solid(x + 10f, 160f, x + 80f, 210f, col, 2f) }
+        // Sofa, Tisch, Sessel
+        solid(170f, 320f, 400f, 396f, 0xFFD98B5A.toInt(), 22f); solid(160f, 350f, 410f, 420f, 0xFFC77647.toInt(), 18f)
+        solid(470f, 372f, 600f, 388f, 0xFF8A5A36.toInt(), 4f); solid(486f, 388f, 496f, 424f, 0xFF8A5A36.toInt(), 0f); solid(574f, 388f, 584f, 424f, 0xFF8A5A36.toInt(), 0f)
+        solid(680f, 330f, 800f, 420f, 0xFF6C9AA6.toInt(), 22f)
+        // Haengelampen
+        for (x in listOf(330f, 535f, 745f)) {
+            c.drawLine(x, t, x, 126f, stroke(0xFF6A4A36.toInt(), 4f))
+            c.drawCircle(x, 150f, 70f, paint().apply { shader = RadialGradient(x, 150f, 70f, alpha(0xFFFFFBE6.toInt(), 0.9f), alpha(0xFFFFFBE6.toInt(), 0f), Shader.TileMode.CLAMP) })
+            c.drawArc(RectF(x - 28f, 118f, x + 28f, 168f), 180f, 180f, true, fill(0xFFE9A24A.toInt()))
+        }
+        // Zimmerpflanzen
+        for (x in listOf(112f, 640f, 900f)) {
+            solid(x - 18f, 380f, x + 18f, 424f, 0xFFB86A40.toInt())
+            repeat(9) {
+                val a = PI * (0.1 + 0.8 * it / 8.0)
+                c.drawLine(x, 384f, x + (70 * cos(a)).toFloat(), 384f - (110 * sin(a)).toFloat(), stroke(mix(0xFF4F9440.toInt(), 0xFF8CC657.toInt(), rnd.nextFloat()), 12f))
+            }
+        }
+        // Spiegelung
+        for (x in listOf(120f, 520f)) {
+            val g = Path().apply { moveTo(x, b); lineTo(x + 120f, b); lineTo(x + 380f, t); lineTo(x + 260f, t); close() }
+            c.drawPath(g, fill(alpha(Color.WHITE, 0.16f)))
+        }
+        c.drawRect(l, t, r, t + 40f, vGrad(t, t + 40f, alpha(0xFF2A1A20.toInt(), 0.35f), alpha(0xFF2A1A20.toInt(), 0f)))
+        // Profile
+        val iron = fill(0xFF55504D.toInt())
+        for (k in 0..6) { val x = l + (r - l) * k / 6f; c.drawRect(x - 8f, t - 10f, x + 8f, b + 12f, iron) }
+        for (y in listOf(t - 4f, 176f, b)) c.drawRect(l - 8f, y - 7f, r + 8f, y + 8f, iron)
+    }
+
+    private fun entrance(c: Canvas, p: Palette) {
+        val cx = 512f
+        val w = 190f
+        val top = 150f
+        val outer = RectF(cx - w / 2 - 26f, top - 26f, cx + w / 2 + 26f, 470f)
+        frameShadow(c, outer)
+        c.drawRect(outer, vGrad(outer.top, 470f, light(FRAME, 0.3f), TRIM_DARK))
+        c.drawRect(cx - w / 2, top, cx + w / 2, 470f, vGrad(top, 470f, 0xFFA3633A.toInt(), 0xFF6E3F22.toInt()))
+        pane(c, RectF(cx - w / 2 + 28f, 196f, cx + w / 2 - 28f, 320f), lit = true)
+        c.drawRoundRect(RectF(cx - w / 2 + 28f, 346f, cx + w / 2 - 28f, 446f), 6f, 6f, fill(alpha(0xFF3A1E0E.toInt(), 0.28f)))
+        c.drawCircle(cx + w / 2 - 15f, 334f, 9f, fill(0xFFF3CF7A.toInt()))
+        // Gestreifte Markise, im Modell als Vorsprung
+        var i = 0
+        var x = cx - 190f
+        while (x < cx + 190f) {
+            c.drawRect(x, 92f, x + 38f, 176f, vGrad(92f, 176f, if (i % 2 == 0) light(p.accent, 0.12f) else Color.WHITE, if (i % 2 == 0) p.accent else 0xFFE9DCCB.toInt()))
+            x += 38f
+            i++
+        }
+        // Laterne
+        for (lx in listOf(cx - 150f, cx + 150f)) {
+            c.drawRoundRect(RectF(lx - 15f, 244f, lx + 15f, 292f), 5f, 5f, fill(0xFF4C4947.toInt()))
+            c.drawRect(RectF(lx - 9f, 252f, lx + 9f, 286f), glowPaint(252f, 286f, 0xFFFFF0BE.toInt(), 0xFFFFD37A.toInt()))
         }
     }
 
     private fun roofDeck(c: Canvas, p: Palette, rnd: Random) {
-        val base = mix(p.trim, 0xFFB8B6B0.toInt(), 0.35f)
-        c.drawRect(0f, 0f, 512f, 512f, fill(base))
-        repeat(900) {
-            c.drawCircle(rnd.nextFloat() * 512f, rnd.nextFloat() * 512f, 1f + rnd.nextFloat() * 3f, fill(alpha(if (rnd.nextBoolean()) Color.BLACK else Color.WHITE, 0.08f)))
+        c.drawRect(0f, 0f, 512f, 512f, fill(0xFFB9AFA5.toInt()))
+        repeat(60) {
+            val x = rnd.nextFloat() * 512f
+            val y = rnd.nextFloat() * 512f
+            val r = 30f + rnd.nextFloat() * 60f
+            val col = if (rnd.nextBoolean()) Color.WHITE else 0xFF7A6C62.toInt()
+            c.drawCircle(x, y, r, paint().apply { shader = RadialGradient(x, y, r, alpha(col, 0.12f), alpha(col, 0f), Shader.TileMode.CLAMP) })
         }
-        // Rand und Platten
-        c.drawRect(0f, 0f, 512f, 512f, stroke(dark(p.trimDark, 0.2f), 40f))
-        c.drawRect(20f, 20f, 492f, 492f, stroke(alpha(Color.WHITE, 0.35f), 4f))
-        var x = 128f
-        while (x < 512f) {
-            c.drawLine(x, 24f, x, 488f, stroke(alpha(Color.BLACK, 0.1f), 3f))
-            c.drawLine(24f, x, 488f, x, stroke(alpha(Color.BLACK, 0.1f), 3f))
-            x += 128f
-        }
-        // Dachluke in der Mitte
-        val hatch = RectF(180f, 180f, 332f, 332f)
-        c.drawRoundRect(RectF(hatch.left + 8f, hatch.top + 10f, hatch.right + 8f, hatch.bottom + 10f), 10f, 10f, fill(alpha(Color.BLACK, 0.25f)))
-        c.drawRoundRect(hatch, 10f, 10f, vGrad(hatch.top, hatch.bottom, light(p.wall, 0.15f), p.wallDark))
-        c.drawRoundRect(hatch, 10f, 10f, stroke(alpha(OUTLINE, 0.6f), 5f))
-        c.drawRect(hatch.left + 24f, 250f, hatch.right - 24f, 262f, fill(alpha(Color.BLACK, 0.3f)))
-        c.drawRoundRect(RectF(236f, 210f, 276f, 226f), 6f, 6f, fill(0xFF4A4A55.toInt()))
-        // Lueftungsrohre
-        for ((vx, vy) in listOf(90f to 90f, 420f to 420f, 420f to 96f)) {
-            c.drawCircle(vx + 4f, vy + 6f, 22f, fill(alpha(Color.BLACK, 0.25f)))
-            c.drawCircle(vx, vy, 22f, fill(0xFFC9CDD3.toInt()))
-            c.drawCircle(vx, vy, 13f, fill(0xFF5A5F68.toInt()))
-            c.drawCircle(vx, vy, 22f, stroke(alpha(OUTLINE, 0.5f), 3f))
-        }
+        // Weicher Schatten der Bruestung
+        for (k in 0 until 12) c.drawRect(k * 4f, k * 4f, 512f - k * 4f, 512f - k * 4f, stroke(alpha(0xFF4A3A30.toInt(), 0.2f * (1f - k / 12f)), 5f))
+        // Oberlicht
+        val o = RectF(176f, 176f, 336f, 336f)
+        c.drawRoundRect(RectF(o.left + 10f, o.top + 12f, o.right + 12f, o.bottom + 14f), 10f, 10f, fill(alpha(0xFF4A3A30.toInt(), 0.25f)))
+        c.drawRoundRect(o, 8f, 8f, vGrad(o.top, o.bottom, light(TRIM, 0.4f), TRIM_DARK))
+        val g = RectF(o.left + 22f, o.top + 22f, o.right - 22f, o.bottom - 22f)
+        c.drawRect(g, paint().apply { shader = LinearGradient(g.left, g.top, g.right, g.bottom, 0xFFA9E3E0.toInt(), 0xFF4E9DAE.toInt(), Shader.TileMode.CLAMP) })
+        c.drawRect(254f, g.top, 259f, g.bottom, fill(TRIM))
+        c.drawRect(g, soft(6f))
     }
 
-    private fun cornice(c: Canvas, p: Palette) {
-        c.drawRect(0f, 0f, 512f, 512f, vGrad(0f, 512f, light(p.trim, 0.3f), p.trimDark))
-        c.drawRect(0f, 0f, 512f, 40f, fill(alpha(Color.WHITE, 0.45f)))
-        var x = 0f
-        var i = 0
-        while (x < 512f) {
-            c.drawRect(x, 180f, x + 14f, 400f, fill(if (i % 2 == 0) dark(p.trimDark, 0.12f) else light(p.trim, 0.1f)))
-            x += 22f
-            i++
+    /** Heller Werkstein fuer Gesimse, Simse und Platten. */
+    private fun cornice(c: Canvas, rnd: Random) {
+        c.drawRect(0f, 0f, 256f, 512f, vGrad(0f, 512f, light(TRIM, 0.3f), mix(TRIM, TRIM_DARK, 0.55f)))
+        repeat(24) {
+            val x = rnd.nextFloat() * 256f
+            val y = rnd.nextFloat() * 512f
+            val r = 24f + rnd.nextFloat() * 50f
+            val col = if (rnd.nextBoolean()) Color.WHITE else 0xFF9A8672.toInt()
+            c.drawCircle(x, y, r, paint().apply { shader = RadialGradient(x, y, r, alpha(col, 0.14f), alpha(col, 0f), Shader.TileMode.CLAMP) })
         }
-        c.drawRect(0f, 400f, 512f, 512f, vGrad(400f, 512f, p.trimDark, dark(p.trimDark, 0.35f)))
-        c.drawRect(0f, 470f, 512f, 512f, fill(alpha(OUTLINE, 0.5f)))
     }
 
     // ------------------------------------------------------------ Sonstiges
@@ -494,16 +394,16 @@ object Art {
         val c = Canvas(bmp)
         val rnd = Random(99)
         // Dachziegel
-        c.drawRect(0f, 0f, 512f, 512f, fill(0xFF8E3020.toInt()))
+        c.drawRect(0f, 0f, 512f, 512f, fill(0xFF9C4630.toInt()))
         var row = 0
         var y = -20f
         while (y < 512f) {
             var x = if (row % 2 == 0) -32f else 0f
             while (x < 512f) {
                 val t = RectF(x + 2f, y, x + 62f, y + 60f)
-                val col = mix(0xFFD4553A.toInt(), 0xFFA83A26.toInt(), rnd.nextFloat() * 0.6f)
+                val col = mix(0xFFDD6A44.toInt(), 0xFFB94F32.toInt(), rnd.nextFloat() * 0.7f)
                 c.drawRoundRect(t, 28f, 28f, vGrad(t.top, t.bottom, light(col, 0.15f), dark(col, 0.2f)))
-                c.drawRoundRect(t, 28f, 28f, stroke(alpha(0xFF4A160C.toInt(), 0.7f), 3f))
+                c.drawRoundRect(t, 28f, 28f, stroke(alpha(0xFF6A2A1A.toInt(), 0.45f), 3f))
                 x += 64f
             }
             y += 40f
@@ -539,11 +439,11 @@ object Art {
         val bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val rnd = Random(5)
-        c.drawRect(0f, 0f, 512f, 512f, fill(0xFF6CC24A.toInt()))
+        c.drawRect(0f, 0f, 512f, 512f, fill(0xFF8FB765.toInt()))
         repeat(2400) {
             val x = rnd.nextFloat() * 512f
             val y = rnd.nextFloat() * 512f
-            val col = if (rnd.nextBoolean()) alpha(0xFF3E8F2E.toInt(), 0.45f) else alpha(0xFFA6E36B.toInt(), 0.45f)
+            val col = if (rnd.nextBoolean()) alpha(0xFF6C9A48.toInt(), 0.4f) else alpha(0xFFB2D081.toInt(), 0.4f)
             for (ox in listOf(-512f, 0f, 512f)) for (oy in listOf(-512f, 0f, 512f)) {
                 c.drawLine(x + ox, y + oy, x + ox + rnd.nextFloat() * 4f - 2f, y + oy - 6f - rnd.nextFloat() * 6f, stroke(col, 2.5f))
             }
@@ -551,69 +451,87 @@ object Art {
         return bmp
     }
 
-    /** Wiederholbare Hochhausfassade, 4 x 8 Felder. style: 0 weisses Raster, 1 Glas, 2 warm. */
+    /** Wiederholbare Hochhausfassade, 4 x 8 Felder. style: 0 senkrechte Rippen, 1 Fensterbaender, 2 Lochfenster. Wird eingefaerbt. */
     fun skyscraper(night: Boolean, style: Int): Bitmap {
         val bmp = Bitmap.createBitmap(512, 1024, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val rnd = Random(if (night) 17 else 3 + style)
-        if (night) {
-            c.drawRect(0f, 0f, 512f, 1024f, fill(0xFF1B2440.toInt()))
-            for (r in 0 until 8) for (k in 0 until 4) {
-                val x = k * 128f
-                val y = r * 128f
-                val win = RectF(x + 16f, y + 20f, x + 112f, y + 112f)
-                if (rnd.nextFloat() < 0.42f) {
-                    val warm = if (rnd.nextFloat() < 0.7f) 0xFFFFD27A.toInt() else 0xFFBFE6FF.toInt()
-                    c.drawRect(win, vGrad(win.top, win.bottom, light(warm, 0.3f), warm))
-                } else {
-                    c.drawRect(win, vGrad(win.top, win.bottom, 0xFF2E3F6B.toInt(), 0xFF223055.toInt()))
-                }
-                c.drawRect(x + 62f, win.top, x + 66f, win.bottom, fill(alpha(Color.BLACK, 0.5f)))
-                c.drawRect(x, y + 112f, x + 128f, y + 128f, fill(alpha(Color.BLACK, 0.3f)))
-            }
-            return bmp
+        val rnd = Random(if (night) 17 + style else 3 + style)
+        val wall = if (night) 0xFF2A3152.toInt() else 0xFFF1EAE2.toInt()
+        val g0 = if (night) 0xFF36456F.toInt() else 0xFFB4C6D2.toInt()
+        val g1 = if (night) 0xFF263258.toInt() else 0xFF8AA3B5.toInt()
+        c.drawRect(0f, 0f, 512f, 1024f, fill(wall))
+        fun lit(r: RectF) {
+            val on = rnd.nextFloat() < if (night) 0.4f else 0.1f
+            if (on) c.drawRect(r, glowPaint(r.top, r.bottom, 0xFFFFE3A0.toInt(), 0xFFF2BE6E.toInt())) else c.drawRect(r, vGrad(r.top, r.bottom, g0, g1))
         }
         when (style) {
-            1 -> {
-                // Glasturm: durchgehende blaue Scheiben, Himmel spiegelt sich schraeg
-                c.drawRect(0f, 0f, 512f, 1024f, vGrad(0f, 1024f, 0xFF9FD4FF.toInt(), 0xFF3F86D6.toInt()))
-                for (k in 0 until 6) {
-                    val x0 = -200f + k * 180f
-                    val band = Path().apply { moveTo(x0, 1024f); lineTo(x0 + 90f, 1024f); lineTo(x0 + 390f, 0f); lineTo(x0 + 300f, 0f); close() }
-                    c.drawPath(band, fill(alpha(Color.WHITE, 0.16f)))
-                }
-                for (k in 0..4) c.drawRect(k * 128f - 4f, 0f, k * 128f + 4f, 1024f, fill(0xFFE8F2FF.toInt()))
-                for (r in 0..8) c.drawRect(0f, r * 128f - 3f, 512f, r * 128f + 3f, fill(alpha(0xFF2A5A9A.toInt(), 0.6f)))
+            0 -> for (k in 0 until 8) {
+                val x = k * 64f
+                for (row in 0 until 8) lit(RectF(x + 14f, row * 128f + 4f, x + 50f, row * 128f + 122f))
+                c.drawRect(x - 6f, 0f, x + 10f, 1024f, hGrad(x - 6f, x + 10f, light(wall, 0.5f), dark(wall, 0.06f)))
             }
-            2 -> {
-                // Warme Fassade mit Lochfenstern
-                c.drawRect(0f, 0f, 512f, 1024f, fill(0xFFF6E7D2.toInt()))
-                for (r in 0 until 8) for (k in 0 until 4) {
-                    val x = k * 128f
-                    val y = r * 128f
-                    val win = RectF(x + 30f, y + 26f, x + 98f, y + 104f)
-                    c.drawRect(win.left - 6f, win.top - 6f, win.right + 6f, win.bottom + 10f, fill(0xFFFFFAF0.toInt()))
-                    c.drawRect(win, vGrad(win.top, win.bottom, 0xFFCDEBFF.toInt(), 0xFF5E9FD8.toInt()))
-                    c.drawRect(win.left, win.top, win.left + 18f, win.bottom, fill(alpha(Color.WHITE, 0.3f)))
-                    c.drawRect(win.left - 6f, win.bottom + 4f, win.right + 6f, win.bottom + 10f, fill(alpha(Color.BLACK, 0.15f)))
-                }
+            1 -> for (row in 0 until 8) {
+                val y = row * 128f
+                for (k in 0 until 4) lit(RectF(k * 128f + 2f, y + 24f, k * 128f + 126f, y + 92f))
+                c.drawRect(0f, y + 92f, 512f, y + 104f, vGrad(y + 92f, y + 104f, dark(wall, 0.14f), wall))
             }
-            else -> {
-                c.drawRect(0f, 0f, 512f, 1024f, fill(0xFFF3F5F9.toInt()))
-                for (r in 0 until 8) for (k in 0 until 4) {
-                    val x = k * 128f
-                    val y = r * 128f
-                    val win = RectF(x + 16f, y + 20f, x + 112f, y + 112f)
-                    val top = mix(0xFFCDEBFF.toInt(), 0xFFFFFFFF.toInt(), rnd.nextFloat() * 0.4f)
-                    c.drawRect(win, vGrad(win.top, win.bottom, top, 0xFF5E9FD8.toInt()))
-                    c.drawRect(win.left, win.top, win.left + 30f, win.bottom, fill(alpha(Color.WHITE, 0.25f)))
-                    c.drawRect(x + 62f, win.top, x + 66f, win.bottom, fill(alpha(0xFF6B7C93.toInt(), 0.5f)))
-                    c.drawRect(x, y + 112f, x + 128f, y + 128f, fill(alpha(Color.BLACK, 0.1f)))
-                }
+            else -> for (row in 0 until 8) for (k in 0 until 4) {
+                val w = RectF(k * 128f + 34f, row * 128f + 28f, k * 128f + 94f, row * 128f + 106f)
+                c.drawRect(w.left - 7f, w.top - 7f, w.right + 7f, w.bottom + 9f, fill(light(wall, 0.55f)))
+                lit(w)
+                c.drawRect(w.left, w.top, w.right, w.top + 8f, fill(alpha(0xFF3A2A2A.toInt(), 0.2f)))
             }
         }
-        // Senkrechte Kanten betonen die Hoehe
-        c.drawRect(0f, 0f, 10f, 1024f, fill(alpha(Color.WHITE, 0.35f)))
+        return bmp
+    }
+
+    // ------------------------------------------------------------ Wohnviertel
+
+    /** 1024 x 2048: acht Hausfassaden zu 512 x 512; die oberen vier mit Erdgeschoss, die unteren nur Wohnetagen. */
+    fun houseUv(i: Int) = Uv.px((i % 2) * 512, (i / 2) * 512, (i % 2 + 1) * 512, (i / 2 + 1) * 512, 1024, 2048)
+
+    fun houses(): Bitmap {
+        val bmp = Bitmap.createBitmap(1024, 2048, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val rnd = Random(21)
+        val walls = listOf(0xFFF3DDB8, 0xFFEAE4DA, 0xFFE58A72, 0xFF86B2D2, 0xFFEAE4DA, 0xFFE58A72, 0xFF86B2D2, 0xFFE9C088).map { it.toInt() }
+        for (i in 0 until 8) {
+            val wall = walls[i]
+            c.save()
+            c.translate((i % 2) * 512f, (i / 2) * 512f)
+            c.clipRect(0, 0, 512, 512)
+            c.drawRect(0f, 0f, 512f, 512f, vGrad(0f, 512f, light(wall, 0.12f), dark(wall, 0.1f)))
+            val cottage = i == 0
+            val rows = if (cottage) 2 else 3
+            val cols = if (cottage) 3 else 4
+            val rh = 512f / rows
+            val cw = 512f / cols
+            for (r in 0 until rows) for (k in 0 until cols) {
+                val ground = i < 4 && r == rows - 1
+                val x = k * cw + cw / 2
+                val y = r * rh
+                if (ground && k == cols / 2) {
+                    c.drawRect(x - cw * 0.3f, y + rh * 0.2f, x + cw * 0.3f, y + rh, fill(light(TRIM, 0.3f)))
+                    c.drawRect(x - cw * 0.23f, y + rh * 0.26f, x + cw * 0.23f, y + rh, vGrad(y, y + rh, 0xFFA5653C.toInt(), 0xFF74452A.toInt()))
+                } else {
+                    val w = cw * if (ground && !cottage) 0.4f else 0.26f
+                    val win = RectF(x - w, y + rh * 0.24f, x + w, y + rh * 0.76f)
+                    c.drawRect(win.left - 8f, win.top - 8f, win.right + 8f, win.bottom + 12f, fill(light(TRIM, 0.35f)))
+                    pane(c, win, rnd.nextFloat() < 0.3f)
+                    c.drawRect(x - 3f, win.top, x + 3f, win.bottom, fill(FRAME))
+                    c.drawRect(win.left, win.centerY() - 3f, win.right, win.centerY() + 3f, fill(FRAME))
+                }
+            }
+            if (i == 1 || i == 2) {
+                // Laden mit Markise
+                val y = 512f - rh + 6f
+                for (k in 0 until 16) c.drawRect(k * 32f, y, k * 32f + 32f, y + 40f, fill(if (k % 2 == 0) (if (i == 1) 0xFFD9594A else 0xFF4E9C8C).toInt() else 0xFFFFF6EA.toInt()))
+                c.drawRect(0f, y + 40f, 512f, y + 56f, vGrad(y + 40f, y + 56f, alpha(0xFF3A2A2A.toInt(), 0.35f), alpha(0xFF3A2A2A.toInt(), 0f)))
+            }
+            c.drawRect(0f, 0f, 512f, 14f, fill(light(TRIM, 0.2f)))
+            c.drawRect(0f, 14f, 512f, 40f, vGrad(14f, 40f, alpha(0xFF3A2A2A.toInt(), 0.25f), alpha(0xFF3A2A2A.toInt(), 0f)))
+            c.restore()
+        }
         return bmp
     }
 
@@ -621,7 +539,7 @@ object Art {
 
     /** 4 x 4 Zellen zu 256 Pixel. */
     const val SPRITE_PARA = 0 // 0..3
-    const val SPRITE_CLOUD = 4 // 4..6
+    const val SPRITE_CONFETTI = 4
     const val SPRITE_STAR = 7
     const val SPRITE_PUFF = 8
     const val SPRITE_TREE = 9
@@ -665,7 +583,7 @@ object Art {
         )
         val shirts = listOf(0xFF2F6FDB.toInt(), 0xFFE8643C.toInt(), 0xFFFFC531.toInt(), 0xFF2EA65A.toInt())
         for (i in 0..3) cell(c, SPRITE_PARA + i) { parachuter(it, canopies[i].first, canopies[i].second, shirts[i], i) }
-        for (i in 0..2) cell(c, SPRITE_CLOUD + i) { cloud(it, Random(40 + i)) }
+        cell(c, SPRITE_CONFETTI) { it.drawRoundRect(RectF(70f, 20f, 186f, 236f), 24f, 24f, fill(Color.WHITE)) }
         cell(c, SPRITE_STAR) { star(it) }
         cell(c, SPRITE_PUFF) { puff(it) }
         cell(c, SPRITE_TREE) { tree(it) }
@@ -722,7 +640,7 @@ object Art {
         }
         c.drawRect(0f, 0f, 256f, 160f, vGrad(10f, 100f, alpha(Color.WHITE, 0.35f), alpha(Color.BLACK, 0.12f)))
         c.restore()
-        c.drawPath(domePath, stroke(OUTLINE, 5f))
+        c.drawPath(domePath, soft(5f))
         // Leinen
         val cords = stroke(alpha(0xFF3A3A44.toInt(), 0.85f), 2.5f)
         for (x in listOf(34f, 90f, 166f, 222f)) c.drawLine(x, 86f, 128f, 178f, cords)
@@ -733,29 +651,63 @@ object Art {
         c.drawLine(120f, 218f, 112f, 246f, stroke(0xFF2C3E66.toInt(), 12f))
         c.drawLine(136f, 218f, 146f, 244f, stroke(0xFF2C3E66.toInt(), 12f))
         c.drawRoundRect(RectF(110f, 182f, 146f, 224f), 12f, 12f, fill(shirt))
-        c.drawRoundRect(RectF(110f, 182f, 146f, 224f), 12f, 12f, stroke(OUTLINE, 4f))
+        c.drawRoundRect(RectF(110f, 182f, 146f, 224f), 12f, 12f, soft(4f))
         c.drawCircle(128f, 164f, 18f, fill(skin))
         val hair = listOf(0xFF4A2B17.toInt(), 0xFFF2C14E.toInt(), 0xFF1E1E24.toInt(), 0xFFB5482C.toInt())[seed % 4]
         c.drawArc(RectF(110f, 145f, 146f, 175f), 180f, 180f, true, fill(hair))
-        c.drawCircle(128f, 164f, 18f, stroke(OUTLINE, 4f))
+        c.drawCircle(128f, 164f, 18f, soft(4f))
         c.drawCircle(122f, 166f, 2.5f, fill(OUTLINE))
         c.drawCircle(134f, 166f, 2.5f, fill(OUTLINE))
-        c.drawArc(RectF(121f, 168f, 135f, 176f), 0f, 180f, false, stroke(OUTLINE, 2.5f))
+        c.drawArc(RectF(121f, 168f, 135f, 176f), 0f, 180f, false, soft(2.5f))
+    }
+
+    /** 1024 x 1024 mit vier grossen, weichen Wolken. */
+    fun clouds(): Bitmap {
+        val bmp = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        for (i in 0 until 4) {
+            c.save()
+            c.translate((i % 2) * 512f, (i / 2) * 512f)
+            cloud(c, Random(60 + i))
+            c.restore()
+        }
+        return bmp
     }
 
     private fun cloud(c: Canvas, rnd: Random) {
-        val blobs = List(7) { i ->
-            val t = i / 6f
-            Triple(40f + t * 176f + rnd.nextFloat() * 10f, 150f - sin(t * PI).toFloat() * 46f - rnd.nextFloat() * 14f, 34f + sin(t * PI).toFloat() * 34f + rnd.nextFloat() * 10f)
+        // Ballen: breite Basis, darauf ein bis zwei hohe Kuppen; alles bleibt innerhalb der Zelle
+        val peak = 190f + rnd.nextFloat() * 130f
+        val blobs = ArrayList<Triple<Float, Float, Float>>()
+        for (k in 0..6) {
+            val x = 78f + k * 59f
+            val t = 1f - kotlin.math.abs(x - peak) / 340f
+            val r = 34f + 62f * t.coerceAtLeast(0f) + rnd.nextFloat() * 10f
+            blobs += Triple(x, 350f - r * 0.72f, r)
         }
-        // Weicher Schatten unten, dann helle Ballen
-        for ((x, y, r) in blobs) c.drawCircle(x, y + 10f, r, fill(alpha(0xFFB9CCE6.toInt(), 0.9f)))
+        blobs += Triple(peak, 210f, 92f)
+        blobs += Triple(peak + 84f, 244f, 70f)
+        blobs += Triple(peak - 86f, 262f, 64f)
+        blobs.sortBy { it.second }
         for ((x, y, r) in blobs) {
-            c.drawCircle(x, y, r, paint().apply {
-                shader = RadialGradient(x - r * 0.3f, y - r * 0.4f, r * 1.3f, 0xFFFFFFFF.toInt(), 0xFFE3ECF8.toInt(), Shader.TileMode.CLAMP)
+            // Aussen leicht auslaufend, damit die Wolke flauschig wirkt
+            c.drawCircle(x, y, r * 1.1f, paint().apply {
+                shader = RadialGradient(x, y, r * 1.1f, intArrayOf(0xFFFBEBDD.toInt(), 0xFFFBEBDD.toInt(), alpha(0xFFFBEBDD.toInt(), 0f)), floatArrayOf(0f, 0.84f, 1f), Shader.TileMode.CLAMP)
             })
         }
-        c.drawRect(0f, 176f, 256f, 256f, paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) })
+        for ((x, y, r) in blobs) {
+            c.drawCircle(x, y, r, paint().apply {
+                shader = RadialGradient(
+                    x - r * 0.25f, y - r * 0.45f, r * 1.25f,
+                    intArrayOf(0xFFFFFBF4.toInt(), alpha(0xFFFDF1E4.toInt(), 0.95f), alpha(0xFFE6C9C0.toInt(), 0.55f), alpha(0xFFE0BFBB.toInt(), 0f)),
+                    floatArrayOf(0f, 0.5f, 0.82f, 1f), Shader.TileMode.CLAMP,
+                )
+            })
+        }
+        // Unterseite leicht rosa, nur auf der Wolke selbst
+        c.drawRect(0f, 260f, 512f, 420f, paint().apply {
+            shader = LinearGradient(0f, 270f, 0f, 400f, alpha(0xFFD9AFAF.toInt(), 0f), alpha(0xFFD0A6AC.toInt(), 0.6f), Shader.TileMode.CLAMP)
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP)
+        })
     }
 
     private fun star(c: Canvas) {
@@ -786,9 +738,9 @@ object Art {
 
     private fun tree(c: Canvas) {
         c.drawRoundRect(RectF(112f, 150f, 144f, 250f), 10f, 10f, hGrad(112f, 144f, 0xFF9A6236.toInt(), 0xFF5E3519.toInt()))
-        c.drawRoundRect(RectF(112f, 150f, 144f, 250f), 10f, 10f, stroke(OUTLINE, 4f))
+        c.drawRoundRect(RectF(112f, 150f, 144f, 250f), 10f, 10f, soft(4f))
         val balls = listOf(Triple(128f, 70f, 62f), Triple(78f, 112f, 54f), Triple(178f, 112f, 54f), Triple(128f, 130f, 58f), Triple(96f, 70f, 40f), Triple(166f, 74f, 42f))
-        for ((x, y, r) in balls) c.drawCircle(x, y, r + 5f, fill(OUTLINE))
+        for ((x, y, r) in balls) c.drawCircle(x, y, r + 2f, fill(0xFF3E7A34.toInt()))
         for ((x, y, r) in balls) c.drawCircle(x, y, r, paint().apply {
             shader = RadialGradient(x - r * 0.35f, y - r * 0.45f, r * 1.4f, 0xFF9BE36A.toInt(), 0xFF2F8A36.toInt(), Shader.TileMode.CLAMP)
         })
@@ -801,7 +753,7 @@ object Art {
             val w = 70f + k * 30f
             val p = Path().apply { moveTo(128f, top); lineTo(128f + w, top + 110f); lineTo(128f - w, top + 110f); close() }
             c.drawPath(p, vGrad(top, top + 110f, 0xFF5CC46A.toInt(), 0xFF1F6E3A.toInt()))
-            c.drawPath(p, stroke(OUTLINE, 5f))
+            c.drawPath(p, soft(5f))
         }
     }
 
@@ -819,11 +771,11 @@ object Art {
             shader = RadialGradient(100f, 60f, 160f, alpha(Color.WHITE, 0.35f), alpha(Color.BLACK, 0.25f), Shader.TileMode.CLAMP)
         })
         c.restore()
-        c.drawOval(env, stroke(OUTLINE, 5f))
-        c.drawLine(98f, 176f, 112f, 218f, stroke(OUTLINE, 3f))
-        c.drawLine(158f, 176f, 144f, 218f, stroke(OUTLINE, 3f))
+        c.drawOval(env, soft(5f))
+        c.drawLine(98f, 176f, 112f, 218f, soft(3f))
+        c.drawLine(158f, 176f, 144f, 218f, soft(3f))
         c.drawRoundRect(RectF(106f, 214f, 150f, 248f), 6f, 6f, fill(0xFFA0642F.toInt()))
-        c.drawRoundRect(RectF(106f, 214f, 150f, 248f), 6f, 6f, stroke(OUTLINE, 4f))
+        c.drawRoundRect(RectF(106f, 214f, 150f, 248f), 6f, 6f, soft(4f))
     }
 
     private fun sparkle(c: Canvas) {
@@ -864,7 +816,7 @@ object Art {
         c.save(); c.clipPath(Path().apply { addCircle(128f, 128f, 76f, Path.Direction.CW) })
         for (k in 0 until 5) c.drawRect(40f, 82f + k * 22f, 220f, 90f + k * 22f, fill(alpha(0xFF8A3A12.toInt(), 0.25f)))
         c.restore()
-        c.drawCircle(128f, 128f, 76f, stroke(OUTLINE, 5f))
+        c.drawCircle(128f, 128f, 76f, soft(5f))
         c.save(); c.clipRect(0f, 132f, 256f, 256f)
         c.drawOval(ring, stroke(0xFFFFD27A.toInt(), 12f)); c.restore()
     }
@@ -887,7 +839,7 @@ object Art {
             c.drawCircle(x, y, r, fill(alpha(Color.BLACK, 0.2f)))
             c.drawCircle(x - 2f, y - 2f, r * 0.7f, fill(alpha(Color.WHITE, 0.15f)))
         }
-        c.drawPath(p, stroke(OUTLINE, 5f))
+        c.drawPath(p, soft(5f))
     }
 
     private fun astronaut(c: Canvas) {
@@ -903,8 +855,8 @@ object Art {
         })
         c.drawCircle(114f, 84f, 7f, fill(alpha(Color.WHITE, 0.8f)))
         c.drawRect(112f, 150f, 144f, 166f, fill(0xFF3D8BFF.toInt()))
-        c.drawCircle(128f, 92f, 44f, stroke(OUTLINE, 5f))
-        c.drawRoundRect(RectF(96f, 120f, 160f, 200f), 20f, 20f, stroke(OUTLINE, 5f))
+        c.drawCircle(128f, 92f, 44f, soft(5f))
+        c.drawRoundRect(RectF(96f, 120f, 160f, 200f), 20f, 20f, soft(5f))
     }
 
     private fun fence(c: Canvas) {
@@ -926,17 +878,17 @@ object Art {
         c.drawLine(140f, 196f, 148f, 244f, stroke(0xFF2C3E66.toInt(), 18f))
         c.drawRoundRect(RectF(96f, 130f, 160f, 204f), 18f, 18f, fill(shirt))
         c.drawRect(96f, 160f, 160f, 172f, fill(0xFFFFE14D.toInt()))
-        c.drawRoundRect(RectF(96f, 130f, 160f, 204f), 18f, 18f, stroke(OUTLINE, 4f))
+        c.drawRoundRect(RectF(96f, 130f, 160f, 204f), 18f, 18f, soft(4f))
         c.drawLine(100f, 144f, 76f, 120f, stroke(skin, 13f))
         c.drawLine(156f, 144f, 180f, 176f, stroke(skin, 13f))
         c.drawCircle(128f, 104f, 26f, fill(skin))
-        c.drawCircle(128f, 104f, 26f, stroke(OUTLINE, 4f))
+        c.drawCircle(128f, 104f, 26f, soft(4f))
         c.drawArc(RectF(98f, 70f, 158f, 116f), 180f, 180f, true, fill(helmet))
         c.drawRect(94f, 90f, 162f, 98f, fill(helmet))
-        c.drawArc(RectF(98f, 70f, 158f, 116f), 180f, 180f, true, stroke(OUTLINE, 4f))
+        c.drawArc(RectF(98f, 70f, 158f, 116f), 180f, 180f, true, soft(4f))
         c.drawCircle(119f, 108f, 3f, fill(OUTLINE))
         c.drawCircle(137f, 108f, 3f, fill(OUTLINE))
-        c.drawArc(RectF(118f, 110f, 138f, 122f), 0f, 180f, false, stroke(OUTLINE, 3f))
+        c.drawArc(RectF(118f, 110f, 138f, 122f), 0f, 180f, false, soft(3f))
     }
 
     private fun cone(c: Canvas) {
@@ -945,16 +897,16 @@ object Art {
         c.save(); c.clipPath(p)
         c.drawRect(60f, 110f, 200f, 136f, fill(Color.WHITE)); c.drawRect(60f, 166f, 200f, 190f, fill(Color.WHITE))
         c.restore()
-        c.drawPath(p, stroke(OUTLINE, 5f))
+        c.drawPath(p, soft(5f))
         c.drawRoundRect(RectF(60f, 214f, 196f, 236f), 6f, 6f, fill(0xFFD8501C.toInt()))
-        c.drawRoundRect(RectF(60f, 214f, 196f, 236f), 6f, 6f, stroke(OUTLINE, 4f))
+        c.drawRoundRect(RectF(60f, 214f, 196f, 236f), 6f, 6f, soft(4f))
     }
 
     private fun pole(c: Canvas) {
         c.drawRect(120f, 20f, 136f, 256f, hGrad(120f, 136f, 0xFF9A6236.toInt(), 0xFF5E3519.toInt()))
         c.drawRect(70f, 40f, 186f, 52f, fill(0xFF6B3E1F.toInt()))
         for (x in listOf(78f, 112f, 144f, 178f)) c.drawCircle(x, 36f, 6f, fill(0xFFE6E8EC.toInt()))
-        c.drawRect(120f, 20f, 136f, 256f, stroke(OUTLINE, 3f))
+        c.drawRect(120f, 20f, 136f, 256f, soft(3f))
     }
 
     // Bausteine fuer Sonne und Linsenreflex, weiss und spaeter eingefaerbt

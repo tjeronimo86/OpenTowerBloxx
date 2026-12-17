@@ -176,8 +176,8 @@ fun SkyBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.(
     val skyline = remember { Skyline.make() }
     Box(modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
-            val top = if (night) Color(0xFF050818) else Color(0xFF2F7FD8)
-            val bottom = if (night) Color(0xFF26295A) else Color(0xFFBFE6FF)
+            val top = if (night) Color(0xFF050818) else Color(0xFF6FA8DC)
+            val bottom = if (night) Color(0xFF26295A) else Color(0xFFFFEBCD)
             drawRect(Brush.verticalGradient(listOf(top, bottom)))
             if (night) stars(this) else clouds(this, t)
             skyline.draw(this, night)
@@ -214,10 +214,10 @@ private fun clouds(d: DrawScope, t: Float) {
 
 private fun cloud(d: DrawScope, x: Float, y: Float, s: Float) {
     val parts = listOf(Triple(-0.9f, 0.15f, 0.55f), Triple(-0.3f, -0.15f, 0.75f), Triple(0.4f, -0.05f, 0.65f), Triple(0.95f, 0.18f, 0.48f))
-    for ((dx, dy, r) in parts) d.drawCircle(Color(0xFFC7DAF2), s * r, Offset(x + dx * s, y + dy * s + s * 0.1f))
+    for ((dx, dy, r) in parts) d.drawCircle(Color(0xFFE9CFC8), s * r, Offset(x + dx * s, y + dy * s + s * 0.1f))
     for ((dx, dy, r) in parts) {
         d.drawCircle(
-            Brush.radialGradient(listOf(Color.White, Color(0xFFE6EFFA)), Offset(x + dx * s - s * r * 0.3f, y + dy * s - s * r * 0.4f), s * r * 1.3f),
+            Brush.radialGradient(listOf(Color(0xFFFFFBF4), Color(0xFFFBE8DA)), Offset(x + dx * s - s * r * 0.3f, y + dy * s - s * r * 0.4f), s * r * 1.3f),
             s * r, Offset(x + dx * s, y + dy * s),
         )
     }
@@ -257,8 +257,8 @@ class Skyline private constructor(private val rects: List<FloatArray>) {
             val body = when {
                 night && front -> Color(0xFF1A2040)
                 night -> Color(0xFF2A3160)
-                front -> Color(0xFF8EB6E6)
-                else -> Color(0xFFB4D2F2)
+                front -> if (r[3] < 0.33f) Color(0xFFD9A68E) else if (r[3] < 0.66f) Color(0xFF9DB8CE) else Color(0xFFE0C6A2)
+                else -> Color(0xFFD3D3D6)
             }
             d.drawRect(body, Offset(left, top), Size(bw, bh))
             d.drawRect(Color.White.copy(alpha = if (night) 0.05f else 0.25f), Offset(left, top), Size(bw * 0.18f, bh))
@@ -276,7 +276,7 @@ class Skyline private constructor(private val rects: List<FloatArray>) {
                 d.drawRect(col, Offset(left + 5f + c * 14f, top + 8f + row * 18f), Size(6f, 9f))
             }
         }
-        d.drawRect(if (night) Color(0xFF14361F) else Color(0xFF6CC24A), Offset(0f, h - 10f), Size(w, 10f))
+        d.drawRect(if (night) Color(0xFF14361F) else Color(0xFF8FB765), Offset(0f, h - 10f), Size(w, 10f))
     }
 }
 

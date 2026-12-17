@@ -149,4 +149,5 @@
     <string name="aw_d_stars">Earn all %1$d challenge stars</string>
     <string name="aw_d_districts">Fully develop all %1$d districts</string>
     <string name="aw_d_hours">Build for %1$d h in total</string>
+    <string name="combo_label">Combo</string>
 </resources>

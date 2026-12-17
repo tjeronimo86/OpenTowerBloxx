@@ -148,4 +148,5 @@
     <string name="aw_d_stars">Hole alle %1$d Sterne der Herausforderung</string>
     <string name="aw_d_districts">Baue alle %1$d Bezirke vollständig aus</string>
     <string name="aw_d_hours">Baue insgesamt %1$d h</string>
+    <string name="combo_label">Kombo</string>
 </resources>

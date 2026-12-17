@@ -23,7 +23,7 @@ Crooked blocks make the tower sway, missed blocks cost a life.
 
 ## Technology
 
-- 3D graphics with a custom OpenGL renderer: blocks with cornices, skyline, clouds, parachuters, particles
+- 3D graphics with a custom OpenGL renderer: shadow map, neighbourhood, skyline, clouds, parachuters, particles
 - All textures are drawn at runtime, all sounds and the music are synthesized; the app contains no third-party graphics or recordings
 - Day and night look (system, day, night)
 - "What's New" and update check via GitHub releases
