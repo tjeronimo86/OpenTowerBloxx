@@ -69,6 +69,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import de.tonyapps.towerbloxx.R
 import de.tonyapps.towerbloxx.audio.Audio
 import de.tonyapps.towerbloxx.audio.Sfx
+import de.tonyapps.towerbloxx.data.Award
 import de.tonyapps.towerbloxx.data.Store
 import de.tonyapps.towerbloxx.data.tr
 import de.tonyapps.towerbloxx.game.Game
@@ -101,6 +102,10 @@ data class Hud(
     val target: Int = 0,
     val hint: Boolean = true,
     val kind: Kind = Kind.BLUE,
+    val balcony: Boolean = false,
+    val bonusSerial: Int = 0,
+    val bonus: Float = 0f,
+    val checkpoint: Boolean = false,
 )
 
 /** Verbindet Spiele, Klang und HUD. */
@@ -127,7 +132,7 @@ class GameSession(val configs: List<GameConfig>, autoplay: Boolean = false) {
         Mode.CHALLENGE -> listOf(tr(R.string.goal) to c.targetFloors)
         Mode.CITY -> buildList {
             add(tr(R.string.roof) to c.targetFloors)
-            Store.city().getOrNull(c.plot)?.let { if (it.kind == c.kind) add(tr(R.string.best) to it.floors) }
+            Store.city(c.district).getOrNull(c.plot)?.let { if (it.kind == c.kind) add(tr(R.string.best) to it.floors) }
         }
         Mode.PARTY -> emptyList()
     }.filter { it.second > 0 }
@@ -139,6 +144,8 @@ class GameSession(val configs: List<GameConfig>, autoplay: Boolean = false) {
             GameEvent.SPAWN -> Audio.play(Sfx.SPAWN, 0.45f * vol)
             GameEvent.DROP -> Audio.play(Sfx.DROP, 0.7f * vol)
             GameEvent.LAND -> {
+                // Wettrennen: Wer zuerst oben ist, beendet es fuer den anderen
+                if (!solo && g.floors.size >= g.config.targetFloors) games.forEach { if (it !== g) it.halt() }
                 Audio.play(Sfx.LAND, vol)
                 Audio.buzz(22, 150)
             }
@@ -155,6 +162,7 @@ class GameSession(val configs: List<GameConfig>, autoplay: Boolean = false) {
             GameEvent.ROOF -> Audio.play(Sfx.PERFECT, 0.9f, 0.8f)
             GameEvent.OVER -> Audio.play(if (g.config.mode == Mode.CITY && g.floors.isNotEmpty()) Sfx.OVER else Sfx.OVER)
             GameEvent.WIN -> Audio.play(Sfx.WIN)
+            GameEvent.CHECKPOINT -> Audio.play(Sfx.WIN, 0.5f * vol, 1.3f)
             GameEvent.TICK -> Audio.play(Sfx.TICK, 0.6f)
         }
         if (player == 0 && e == GameEvent.OVER && games.size == 1) Audio.ambience(false)
@@ -168,8 +176,14 @@ class GameSession(val configs: List<GameConfig>, autoplay: Boolean = false) {
     fun onFrame(infos: List<ViewInfo>) {
         // Im Party-Modus sieht jeder die Hoehe des anderen
         if (games.size == 2) {
-            games[0].markers = listOf(tr(R.string.player, 2) to games[1].floors.size).filter { it.second > 0 }
-            games[1].markers = listOf(tr(R.string.player, 1) to games[0].floors.size).filter { it.second > 0 }
+            for (i in 0..1) {
+                val other = games[1 - i].floors.size
+                games[i].markers = listOf(
+                    tr(R.string.goal) to games[i].config.targetFloors, tr(R.string.player, 2 - i) to other,
+                ).filter { it.second > 0 }
+                // Wer zurueckliegt, bekommt einen etwas ruhigeren und tieferen Kran
+                games[i].help = ((other - games[i].floors.size) / 8f).coerceIn(0f, 1f)
+            }
         }
         val now = SystemClock.uptimeMillis()
         if (now - lastPublish < 33) return
@@ -196,6 +210,10 @@ class GameSession(val configs: List<GameConfig>, autoplay: Boolean = false) {
                 target = g.config.targetFloors,
                 hint = g.floors.isEmpty() && g.missSerial == 0 && g.phase != Game.Phase.FALLING,
                 kind = g.blockKind,
+                balcony = g.lastBalcony,
+                bonusSerial = g.bonusSerial,
+                bonus = g.lastBonus,
+                checkpoint = g.lastBonusCheckpoint,
             )
         }
         val changed = list.indices.any { list[it] != last[it] }
@@ -284,7 +302,7 @@ fun GameScreen(
                 if (i < session.huds.size - 1) Box(Modifier.width(4.dp).fillMaxHeight().background(Color.Black))
             }
         }
-        if (configs.size > 1) PartyGauge(session.huds.map { it.floors }, Modifier.align(Alignment.Center))
+        if (configs.size > 1) PartyGauge(session.huds.map { it.floors }, configs.first().targetFloors, Modifier.align(Alignment.Center))
         // Pause-Knopf
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Box(
@@ -306,8 +324,8 @@ fun GameScreen(
         AnimatedVisibility(paused, enter = fadeIn(), exit = fadeOut()) {
             PauseMenu(
                 onResume = { paused = false },
-                onRestart = onRestart,
-                onQuit = onQuit,
+                onRestart = { Award.evaluate(session.stats()); onRestart() },
+                onQuit = { Award.evaluate(session.stats()); onQuit() },
             )
         }
     }
@@ -393,6 +411,7 @@ private fun PlayerHud(hud: Hud, config: GameConfig, player: Int) {
                     fill = Brush.verticalGradient(if (warn) listOf(Color(0xFFFFB0A0), Color(0xFFE84A4A)) else listOf(Color.White, Color(0xFFCDE6FF))),
                     outlineWidth = 5.dp,
                 )
+                BonusPopup(hud)
             }
         }
 
@@ -567,6 +586,26 @@ private fun GainPopup(hud: Hud, modifier: Modifier) {
     }
 }
 
+/** Zeitbonus unter der Uhr. */
+@Composable
+private fun BonusPopup(hud: Hud) {
+    val anim = remember { Animatable(0f) }
+    var text by remember { mutableStateOf("") }
+    LaunchedEffect(hud.bonusSerial) {
+        if (hud.bonusSerial == 0) return@LaunchedEffect
+        val sec = java.text.DecimalFormat("0.#").format(hud.bonus)
+        text = if (hud.checkpoint) tr(R.string.checkpoint) + "\n" + tr(R.string.plus_seconds, sec) else tr(R.string.plus_seconds, sec)
+        anim.snapTo(1f)
+        anim.animateTo(0f, tween(if (hud.checkpoint) 2200 else 1100))
+    }
+    if (anim.value > 0f) {
+        OutlinedTitle(
+            text, if (hud.checkpoint) 24.sp else 20.sp, modifier = Modifier.scale(0.85f + 0.15f * anim.value),
+            fill = Brush.verticalGradient(listOf(Color(0xFFE6FFFB), Color(0xFF49D6C0))), outlineWidth = 5.dp,
+        )
+    }
+}
+
 @Composable
 private fun PerfectBanner(hud: Hud, modifier: Modifier) {
     val anim = remember { Animatable(0f) }
@@ -574,7 +613,8 @@ private fun PerfectBanner(hud: Hud, modifier: Modifier) {
     var good by remember { mutableStateOf(true) }
     LaunchedEffect(hud.gainSerial) {
         if (hud.gainSerial == 0 || !hud.perfect) return@LaunchedEffect
-        text = if (hud.combo >= 2) tr(R.string.perfect) + "\n" + tr(R.string.combo, hud.combo) else tr(R.string.perfect)
+        val word = tr(if (hud.balcony) R.string.perfect_balcony else R.string.perfect)
+        text = if (hud.combo >= 2) word + "\n" + tr(R.string.combo, hud.combo) else word
         good = true
         anim.snapTo(0.01f)
         anim.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
@@ -601,8 +641,8 @@ private fun PerfectBanner(hud: Hud, modifier: Modifier) {
 
 /** Hoehenvergleich in der Mitte des geteilten Bildschirms. */
 @Composable
-private fun PartyGauge(floors: List<Int>, modifier: Modifier) {
-    val max = ((floors.maxOrNull() ?: 0) + 6).coerceAtLeast(20)
+private fun PartyGauge(floors: List<Int>, target: Int, modifier: Modifier) {
+    val max = target.coerceAtLeast(1)
     val colors = listOf(Color(0xFF3D8BFF), Color(0xFFE8643C))
     BoxWithConstraints(modifier.fillMaxHeight(0.62f).width(56.dp)) {
         val barH = maxHeight

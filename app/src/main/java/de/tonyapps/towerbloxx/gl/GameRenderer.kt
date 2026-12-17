@@ -5,6 +5,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import de.tonyapps.towerbloxx.game.Game
 import de.tonyapps.towerbloxx.game.Kind
+import de.tonyapps.towerbloxx.game.Roof
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
@@ -42,6 +43,18 @@ class GameRenderer(
 
     private val blockMeshes = arrayOfNulls<Mesh>(Kind.entries.size)
     private val doorMeshes = arrayOfNulls<Mesh>(Kind.entries.size)
+    private val balconyMeshes = arrayOfNulls<Mesh>(Kind.entries.size)
+    private val roofs = HashMap<Pair<Kind, Boolean>, List<RoofPart>>()
+    /** Kombo-Kamera je Spiel, 0 = normal, 1 = herangefahren; weich nachgefuehrt. */
+    private val comboCam = FloatArray(games.size)
+    private val lastTime = FloatArray(games.size)
+    private val sun = FloatArray(2)
+    private val flares = FloatArray(games.size)
+    private var flare = 0f
+    private val identity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+    private fun meshOf(f: Game.Floor) = meshOf(f.kind, f.door, f.balcony)
+    private fun meshOf(k: Kind, door: Boolean, balcony: Boolean) =
+        if (door) doorMesh(k) else if (balcony) balconyMeshes[k.ordinal]!! else blockMesh(k)
     private fun blockMesh(k: Kind) = blockMeshes[k.ordinal]!!
     private fun doorMesh(k: Kind) = doorMeshes[k.ordinal]!!
     private lateinit var roofMesh: Mesh
@@ -168,6 +181,9 @@ class GameRenderer(
         for (k in Kind.entries) {
             blockMeshes[k.ordinal] = block(k, door = false)
             doorMeshes[k.ordinal] = block(k, door = true)
+            balconyMeshes[k.ordinal] = block(k, door = false, balcony = true)
+            roofs[k to false] = Roofs.normal(k)
+            roofs[k to true] = Roofs.special(k)
         }
         roofMesh = roof()
         cube = MeshBuilder().apply { box(-0.5f, 0f, -0.5f, 0.5f, 1f, 0.5f, Uv.FULL) }.build()
@@ -202,7 +218,7 @@ class GameRenderer(
      * Ein Stockwerk: Koerper mit Fassade, Ecksaeulen, Gesims oben, Sockel unten
      * und echte 3D-Vorspruenge fuer Fensterrahmen, Simse, Blumenkaesten und Erker.
      */
-    private fun block(kind: Kind, door: Boolean): Mesh = MeshBuilder().apply {
+    private fun block(kind: Kind, door: Boolean, balcony: Boolean = false): Mesh = MeshBuilder().apply {
         val face = if (door) Art.UV_DOOR else Art.UV_FACADE
         box(-1f, 0.05f, -1f, 1f, 0.86f, 1f, face, Art.UV_TOP, Art.UV_STONE)
         // Gesims oben mit Ueberstand, Sockelleiste unten
@@ -223,7 +239,30 @@ class GameRenderer(
             floatArrayOf(-1f, 0f, 0f, 0f, 0f, 1f),
         )
         for (sd in sides) for (pr in parts) protrude(this, sd, face, pr)
+        if (balcony) for (sd in sides) balcony(this, sd)
     }.build()
+
+    /** Balkon ueber die ganze Breite: Platte, Konsolen, Gelaender und Markise. */
+    private fun balcony(mb: MeshBuilder, sd: FloatArray) {
+        // a laeuft entlang der Fassade, d nach aussen
+        fun b(a0: Float, a1: Float, y0: Float, y1: Float, d0: Float, d1: Float, uv: Uv) {
+            val xa = sd[3] * a0 + sd[0] * (1f + d0); val xb = sd[3] * a1 + sd[0] * (1f + d1)
+            val za = sd[5] * a0 + sd[2] * (1f + d0); val zb = sd[5] * a1 + sd[2] * (1f + d1)
+            mb.box(min(xa, xb), y0, min(za, zb), max(xa, xb), y1, max(za, zb), uv)
+        }
+        b(-0.9f, 0.9f, 0.1f, 0.18f, 0f, 0.46f, Art.UV_STONE)
+        for (a in listOf(-0.7f, 0f, 0.7f)) b(a - 0.06f, a + 0.06f, 0.0f, 0.1f, 0f, 0.3f, Art.UV_STONE)
+        b(-0.9f, 0.9f, 0.4f, 0.46f, 0.4f, 0.47f, Art.UV_STONE)
+        for (side in listOf(-0.9f, 0.84f)) b(side, side + 0.06f, 0.4f, 0.46f, 0f, 0.46f, Art.UV_STONE)
+        for (k in 0..12) {
+            val a = -0.88f + k * 0.1425f
+            b(a, a + 0.05f, 0.18f, 0.4f, 0.41f, 0.46f, Art.UV_STONE)
+        }
+        for (a in listOf(-0.9f, 0.84f)) for (d in listOf(0.12f, 0.27f)) b(a, a + 0.06f, 0.18f, 0.4f, d, d + 0.05f, Art.UV_STONE)
+        // Markise
+        b(-0.85f, 0.85f, 0.8f, 0.85f, 0f, 0.34f, Art.UV_TOP)
+        b(-0.85f, 0.85f, 0.72f, 0.82f, 0.3f, 0.34f, Art.UV_STONE)
+    }
 
     /** Vorsprung ueber einem Fassadenbereich in Pixeln (x0, y0, x1, y1, Tiefe). */
     private fun protrude(mb: MeshBuilder, sd: FloatArray, face: Uv, r: FloatArray) {
@@ -314,7 +353,7 @@ class GameRenderer(
             GLES30.glViewport(x0, 0, vw, height)
             GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
             GLES30.glScissor(x0, 0, vw, height)
-            infos += drawGame(g, vw, height)
+            infos += drawGame(i, g, vw, height)
             GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
         }
         onFrame(infos)
@@ -322,18 +361,24 @@ class GameRenderer(
 
     // ------------------------------------------------------------ Szene
 
-    private fun drawGame(g: Game, vw: Int, vh: Int): ViewInfo {
+    private fun drawGame(index: Int, g: Game, vw: Int, vh: Int): ViewInfo {
         val aspect = vw.toFloat() / vh
         val fov = 50f
         val halfTan = tan(Math.toRadians(fov / 2.0)).toFloat()
         // Schmale Ausschnitte (Party) brauchen mehr Abstand, damit der Kran ins Bild passt
-        val dist = max(11f, 2.35f / (halfTan * aspect))
+        val step = (g.time - lastTime[index]).coerceIn(0f, 0.5f)
+        lastTime[index] = g.time
+        val wantCombo = if (g.combo >= 2) min(1f, 0.4f + g.combo * 0.1f) else 0f
+        comboCam[index] += (wantCombo - comboCam[index]) * min(1f, step * 1.8f)
+        val ck = comboCam[index]
+        // Waehrend einer Kombo faehrt die Kamera naeher heran und etwas herum
+        val dist = max(11f, 2.35f / (halfTan * aspect)) - ck * 0.7f
         val shakeX = if (g.shake > 0f) sin(g.time * 70f) * g.shake * 0.4f else 0f
         val shakeY = if (g.shake > 0f) cos(g.time * 63f) * g.shake * 0.3f else 0f
         val tx = g.camX + shakeX
         // Im Querformat ist der Ausschnitt flacher: Blick etwas hoeher, damit der Kranblock sichtbar bleibt
         val ty = g.camY + shakeY + if (aspect > 0.8f) 1.3f else 0f
-        val ang = 0.34f
+        val ang = 0.34f - ck * 0.26f + ck * 0.05f * sin(g.time * 0.9f)
         eye[0] = tx + dist * sin(ang)
         eye[1] = ty + 2.6f
         eye[2] = dist * cos(ang)
@@ -360,6 +405,12 @@ class GameRenderer(
         skyBottom = mixc(skyBottom, floatArrayOf(0.05f, 0.08f, 0.26f), spaceK)
         val fogColor = mixc(skyBottom, skyTop, 0.25f)
         drawSky(skyTop, skyBottom, g, aspect)
+        sun[0] = 0.66f - (ang - 0.34f) * 1.6f
+        sun[1] = 0.46f + 0.1f * sin(g.camY * 0.02f)
+        val sunTarget = if (night) 0f else sunVisible(g) * (1f - 0.5f * spaceK)
+        flares[index] += (sunTarget - flares[index]) * min(1f, step * 6f)
+        flare = flares[index]
+        if (!night) drawSun(aspect)
 
         // Licht
         lit.use()
@@ -456,16 +507,28 @@ class GameRenderer(
                 val s = 1f - 0.12f * f.squash * sin(f.squash * PI.toFloat())
                 Matrix.scaleM(model, 0, 1f + (1f - s) * 0.5f, s, 1f + (1f - s) * 0.5f)
             }
-            drawMesh(if (f.door) doorMesh(f.kind) else blockMesh(f.kind))
+            drawMesh(meshOf(f))
         }
 
         // Dach
         if (!g.roofY.isNaN() && g.floors.isNotEmpty()) {
             bind(miscTex)
-            Matrix.setIdentityM(model, 0)
-            Matrix.translateM(model, 0, g.floorX(g.floors.size - 1), g.roofY, 0f)
-            Matrix.rotateM(model, 0, Math.toDegrees(g.floorTilt(g.floors.size - 1).toDouble()).toFloat(), 0f, 0f, 1f)
-            drawMesh(roofMesh)
+            val kind = g.floors.last().kind
+            val tilt = Math.toDegrees(g.floorTilt(g.floors.size - 1).toDouble()).toFloat()
+            for (p in roofs[kind to (g.roof == Roof.SPECIAL)].orEmpty()) {
+                Matrix.setIdentityM(model, 0)
+                Matrix.translateM(model, 0, g.floorX(g.floors.size - 1), g.roofY, 0f)
+                Matrix.rotateM(model, 0, tilt, 0f, 0f, 1f)
+                if (p.spin != 0f) {
+                    Matrix.translateM(model, 0, p.pivot[0], p.pivot[1], p.pivot[2])
+                    Matrix.rotateM(model, 0, (g.time * p.spin) % 360f, 0f, 0f, 1f)
+                }
+                tint(p.r, p.g, p.b)
+                setUnlit(p.unlit)
+                drawMesh(p.mesh)
+            }
+            tint(1f, 1f, 1f)
+            setUnlit(0f)
         }
 
         // Haengender oder fallender Block mit Seil
@@ -474,7 +537,7 @@ class GameRenderer(
             Matrix.setIdentityM(model, 0)
             Matrix.translateM(model, 0, g.bx, g.by, 0f)
             Matrix.rotateM(model, 0, Math.toDegrees(g.brot.toDouble()).toFloat(), 0f, 0f, 1f)
-            drawMesh(if (g.floors.isEmpty()) doorMesh(g.blockKind) else blockMesh(g.blockKind))
+            drawMesh(meshOf(g.blockKind, g.floors.isEmpty(), g.blockBalcony))
             if (g.phase != Game.Phase.FALLING) drawRope(g)
         }
 
@@ -485,10 +548,11 @@ class GameRenderer(
             Matrix.translateM(model, 0, d.x, d.y + 0.5f, 0f)
             Matrix.rotateM(model, 0, Math.toDegrees(d.rot.toDouble()).toFloat(), 0f, 0f, 1f)
             Matrix.translateM(model, 0, 0f, -0.5f, 0f)
-            drawMesh(blockMesh(d.kind))
+            drawMesh(meshOf(d.kind, false, d.balcony))
         }
 
         drawSprites(g, fogColor)
+        if (flare > 0.01f) drawFlare(aspect)
 
         // Bildschirmhoehe der Marken fuers HUD
         val marks = g.markers.map { (_, floors) -> screenFrac(g.camX, Game.BASE_TOP + floors * Game.H) }
@@ -597,14 +661,82 @@ class GameRenderer(
         GLES30.glDisable(GLES30.GL_BLEND)
     }
 
-    private fun spr(cell: Int, x: Float, y: Float, z: Float, w: Float, h: Float, rot: Float, a: Float) {
+    // ------------------------------------------------------------ Sonne und Linsenreflex
+
+    /** 1 = freie Sicht auf die Sonne, 0 = Turm oder Kranblock stehen davor. */
+    private fun sunVisible(g: Game): Float {
+        var v = 1f
+        fun cover(x: Float, y: Float) {
+            val p = floatArrayOf(x, y, 0f, 1f)
+            val q = FloatArray(4)
+            Matrix.multiplyMV(q, 0, vp, 0, p, 0)
+            if (q[3] <= 0f) return
+            val dx = (q[0] / q[3] - sun[0]) / 0.5f
+            val dy = (q[1] / q[3] - sun[1]) / 0.16f
+            v = min(v, (sqrt(dx * dx + dy * dy) - 0.6f).coerceIn(0f, 1f))
+        }
+        if (g.hasBlock) cover(g.bx, g.by + 0.5f)
+        for (i in max(0, g.floors.size - 4) until g.floors.size) cover(g.floorX(i), g.floorY(i) + 0.5f)
+        return v
+    }
+
+    /** Sprites direkt in Bildschirmkoordinaten (-1..1), Licht wird addiert. */
+    private fun beginScreen(aspect: Float) {
+        sprite.use()
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+        GLES30.glUniformMatrix4fv(sprite.u("uVp"), 1, false, identity, 0)
+        GLES30.glUniform3f(sprite.u("uRight"), 1f, 0f, 0f)
+        GLES30.glUniform3f(sprite.u("uUp"), 0f, aspect, 0f)
+        GLES30.glUniform3f(sprite.u("uEye"), 0f, 0f, 0f)
+        GLES30.glUniform2f(sprite.u("uFog"), 1000f, 2000f)
+        GLES30.glUniform1i(sprite.u("uTex"), 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        bind(spriteTex)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quad)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glDisableVertexAttribArray(1)
+        GLES30.glDisableVertexAttribArray(2)
+        GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 8, 0)
+    }
+
+    private fun endScreen() {
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+    }
+
+    private fun drawSun(aspect: Float) {
+        beginScreen(aspect)
+        spr(Art.SPRITE_GLOW, sun[0], sun[1], 0f, 1.5f, 1.5f, 0f, 0.35f, 1f, 0.9f, 0.6f)
+        spr(Art.SPRITE_GLOW, sun[0], sun[1], 0f, 0.6f, 0.6f, 0f, 0.9f, 1f, 0.95f, 0.75f)
+        endScreen()
+    }
+
+    /** Reflexe auf der Linie von der Sonne durch die Bildmitte. */
+    private fun drawFlare(aspect: Float) {
+        beginScreen(aspect)
+        fun ghost(cell: Int, t: Float, size: Float, a: Float, r: Float, g: Float, b: Float) =
+            spr(cell, sun[0] * (1f - t), sun[1] * (1f - t), 0f, size, size, 0f, a * flare, r, g, b)
+        ghost(Art.SPRITE_GLOW, 0f, 1.1f, 0.22f, 1f, 0.9f, 0.65f)
+        ghost(Art.SPRITE_RING, 0f, 0.9f, 0.12f, 1f, 0.8f, 0.5f)
+        ghost(Art.SPRITE_DISC, 0.55f, 0.14f, 0.2f, 0.6f, 0.9f, 1f)
+        ghost(Art.SPRITE_DISC, 0.8f, 0.26f, 0.11f, 1f, 0.8f, 0.5f)
+        ghost(Art.SPRITE_DISC, 1.35f, 0.12f, 0.2f, 0.7f, 1f, 0.7f)
+        ghost(Art.SPRITE_RING, 1.6f, 0.4f, 0.14f, 0.6f, 0.75f, 1f)
+        ghost(Art.SPRITE_DISC, 1.85f, 0.2f, 0.12f, 1f, 0.6f, 0.8f)
+        endScreen()
+    }
+
+    private fun spr(cell: Int, x: Float, y: Float, z: Float, w: Float, h: Float, rot: Float, a: Float, r: Float = 1f, g: Float = 1f, b: Float = 1f) {
         if (a <= 0f) return
         val uv = Art.spriteUv(cell)
         GLES30.glUniform4f(sprite.u("uRect"), uv[0], uv[1], uv[2], uv[3])
         GLES30.glUniform3f(sprite.u("uCenter"), x, y, z)
         GLES30.glUniform2f(sprite.u("uSize"), w, h)
         GLES30.glUniform1f(sprite.u("uRot"), rot)
-        GLES30.glUniform4f(sprite.u("uTint"), 1f, 1f, 1f, a)
+        GLES30.glUniform4f(sprite.u("uTint"), r, g, b, a)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
     }
 

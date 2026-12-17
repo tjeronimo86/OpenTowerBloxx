@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import de.tonyapps.towerbloxx.R
 import de.tonyapps.towerbloxx.audio.Audio
 import de.tonyapps.towerbloxx.audio.Sfx
+import de.tonyapps.towerbloxx.data.Award
 import de.tonyapps.towerbloxx.data.Store
 import de.tonyapps.towerbloxx.data.ThemeMode
 import de.tonyapps.towerbloxx.data.tr
@@ -299,13 +300,30 @@ fun StarIcon(full: Boolean, modifier: Modifier) {
     }
 }
 
+// ------------------------------------------------------------ Party
+
+@Composable
+fun PartyScreen(onBack: () -> Unit, onPlay: (Int) -> Unit) {
+    Page(tr(R.string.mode_party), onBack) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+            Card { Text(tr(R.string.party_rules), color = textColor(), fontSize = 16.sp) }
+            Spacer(Modifier.height(14.dp))
+            val colors = listOf(Palette.Green, Palette.Blue, Palette.Red, Palette.Purple)
+            Modes.PARTY_HEIGHTS.forEachIndexed { i, h ->
+                ChunkyButton(tr(R.string.level_goal, h), colors[i % colors.size]) { onPlay(h) }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------ Ruhmeshalle
 
 @Composable
 fun HallScreen(onBack: () -> Unit) {
     val quick = remember { Store.quickScores() }
     val time = remember { Store.timeScores() }
-    val city = remember { Store.city() }
+    val people = remember { (0 until Modes.DISTRICTS).sumOf { Store.population(it) } }
+    val awards = remember { Store.awards() }
     val stars = remember { Store.stars().sum() }
     val nf = NumberFormat.getIntegerInstance()
     Page(tr(R.string.hall_of_fame), onBack) {
@@ -331,9 +349,25 @@ fun HallScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             Card {
-                StatLine(tr(R.string.hall_city), tr(R.string.city_population, nf.format(city.filterNotNull().sumOf { it.population })))
+                StatLine(tr(R.string.hall_city), tr(R.string.city_population, nf.format(people)))
                 StatLine(tr(R.string.hall_stars), "$stars / ${Store.LEVELS * 3}")
             }
+            Spacer(Modifier.height(12.dp))
+            Card {
+                StatLine(tr(R.string.awards), "${awards.size} / ${Award.entries.size}")
+                for (a in Award.entries) {
+                    val has = a.name in awards
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        StarIcon(has, Modifier.size(34.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(tr(a.title), color = if (has) textColor() else subColor(), fontSize = 16.sp, fontWeight = FontWeight.Black)
+                            Text(tr(a.desc, a.n), color = subColor(), fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

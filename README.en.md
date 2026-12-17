@@ -16,10 +16,10 @@ Crooked blocks make the tower sway, missed blocks cost a life.
 ## Modes
 
 - **Quick Game:** as high as you can, three misses
-- **Time Attack:** two minutes, as many floors as possible
+- **Time Attack:** 44 seconds, time bonus for perfect blocks and every 10 floors
 - **Challenge:** 15 levels with goals, more wind and a faster crane, up to three stars
-- **Build City:** 25 plots; townhouse, office and luxury tower need the right neighbours
-- **Party:** two players at once on a split screen
+- **Build City:** three districts with milestones and special roofs; townhouse, office and luxury tower need the right neighbours
+- **Party:** two-player race to a chosen height on a split screen
 
 ## Technology
 

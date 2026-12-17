@@ -16,10 +16,10 @@ Schiefe Blöcke bringen den Turm ins Schwanken, daneben gefallene kosten ein Leb
 ## Modi
 
 - **Schnelles Spiel:** so hoch wie möglich, drei Fehlversuche
-- **Zeitrennen:** zwei Minuten, so viele Stockwerke wie möglich
+- **Zeitrennen:** 44 Sekunden, Zeitbonus für perfekte Blöcke und alle 10 Stockwerke
 - **Herausforderung:** 15 Level mit Ziel, mehr Wind und schnellerem Kran, bis zu drei Sterne
-- **Stadt bauen:** 25 Grundstücke; Stadthaus, Bürohaus und Luxusturm brauchen die richtigen Nachbarn
-- **Party:** zwei Spieler gleichzeitig mit geteiltem Bildschirm
+- **Stadt bauen:** drei Bezirke mit Meilensteinen und Spezialdächern; Stadthaus, Bürohaus und Luxusturm brauchen die richtigen Nachbarn
+- **Party:** Wettrennen zu zweit auf eine gewählte Höhe, geteilter Bildschirm
 
 ## Technik
 

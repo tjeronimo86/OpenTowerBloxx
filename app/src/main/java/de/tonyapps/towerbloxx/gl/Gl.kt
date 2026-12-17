@@ -84,6 +84,34 @@ data class Uv(val u0: Float, val v0: Float, val u1: Float, val v1: Float) {
 }
 
 class MeshBuilder {
+    /**
+     * Drehkoerper um die senkrechte Achse durch (cx, cz). Profil von unten nach oben als (Radius, Hoehe);
+     * [smooth] rundet die Normalen, sonst bleiben die Flaechen kantig.
+     */
+    fun lathe(profile: List<Pair<Float, Float>>, seg: Int, uv: Uv, cx: Float = 0f, cz: Float = 0f, smooth: Boolean = true, turn: Float = 0f) {
+        val step = (2 * Math.PI / seg).toFloat()
+        for (p in 0 until profile.size - 1) {
+            val (r0, y0) = profile[p]
+            val (r1, y1) = profile[p + 1]
+            // Aussennormale des Profilabschnitts
+            val len = kotlin.math.sqrt((y1 - y0) * (y1 - y0) + (r0 - r1) * (r0 - r1)).coerceAtLeast(1e-5f)
+            val nr = (y1 - y0) / len
+            val ny = (r0 - r1) / len
+            for (k in 0 until seg) {
+                val a0 = turn + k * step
+                val a1 = a0 + step
+                val mid = a0 + step / 2
+                fun pos(r: Float, y: Float, a: Float) = floatArrayOf(cx + r * kotlin.math.sin(a), y, cz + r * kotlin.math.cos(a))
+                fun nor(a: Float): FloatArray { val b = if (smooth) a else mid; return floatArrayOf(nr * kotlin.math.sin(b), ny, nr * kotlin.math.cos(b)) }
+                val u0 = uv.u0 + (uv.u1 - uv.u0) * k / seg
+                val u1 = uv.u0 + (uv.u1 - uv.u0) * (k + 1) / seg
+                val bl = pos(r0, y0, a0); val br = pos(r0, y0, a1); val tr = pos(r1, y1, a1); val tl = pos(r1, y1, a0)
+                if (r0 > 0f) { v(bl, nor(a0), u0, uv.v1); v(br, nor(a1), u1, uv.v1); v(tr, nor(a1), u1, uv.v0) }
+                if (r1 > 0f) { v(bl, nor(a0), u0, uv.v1); v(tr, nor(a1), u1, uv.v0); v(tl, nor(a0), u0, uv.v0) }
+            }
+        }
+    }
+
     private val f = ArrayList<Float>(4096)
 
     private fun v(p: FloatArray, n: FloatArray, u: Float, w: Float) {

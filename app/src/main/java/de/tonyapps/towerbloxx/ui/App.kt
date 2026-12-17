@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tonyapps.towerbloxx.R
 import de.tonyapps.towerbloxx.audio.Audio
+import de.tonyapps.towerbloxx.data.Award
 import de.tonyapps.towerbloxx.data.Changelog
 import de.tonyapps.towerbloxx.data.Plot
 import de.tonyapps.towerbloxx.data.Score
@@ -47,17 +48,19 @@ import de.tonyapps.towerbloxx.game.GameConfig
 import de.tonyapps.towerbloxx.game.GameStats
 import de.tonyapps.towerbloxx.game.Mode
 import de.tonyapps.towerbloxx.game.Modes
+import de.tonyapps.towerbloxx.game.Roof
 import de.tonyapps.towerbloxx.update.Updater
 import java.text.NumberFormat
 
 sealed interface Screen {
     data object Menu : Screen
     data object Challenge : Screen
-    data object City : Screen
+    data class City(val district: Int = 0) : Screen
+    data object Party : Screen
     data object Hall : Screen
     data object Settings : Screen
     data class Play(val configs: List<GameConfig>, val serial: Long = System.nanoTime()) : Screen
-    data class Result(val stats: List<GameStats>, val rank: Int, val stars: Int, val improved: Boolean) : Screen
+    data class Result(val stats: List<GameStats>, val rank: Int, val stars: Int, val improved: Boolean, val news: List<String> = emptyList()) : Screen
 }
 
 @Composable
@@ -92,14 +95,17 @@ fun TowerApp(start: Screen = Screen.Menu, autoplay: Boolean = false) {
                     onQuick = { play(Modes.quick()) },
                     onTime = { play(Modes.time()) },
                     onChallenge = { screen = Screen.Challenge },
-                    onCity = { screen = Screen.City },
-                    onParty = { play(Modes.party(), Modes.party()) },
+                    onCity = { screen = Screen.City() },
+                    onParty = { screen = Screen.Party },
                     onHall = { screen = Screen.Hall },
                     onSettings = { screen = Screen.Settings },
                     onNews = { showNews = true },
                 )
                 Screen.Challenge -> ChallengeScreen(onBack = { screen = Screen.Menu }) { play(Modes.challenge(it)) }
-                Screen.City -> CityScreen(onBack = { screen = Screen.Menu }) { kind, plot -> play(Modes.city(kind, plot)) }
+                is Screen.City -> CityScreen(s.district, onBack = { screen = Screen.Menu }) { kind, plot, district ->
+                    play(Modes.city(kind, plot, district, Modes.roofUnlock(kind) in Store.unlocked(district)))
+                }
+                Screen.Party -> PartyScreen(onBack = { screen = Screen.Menu }) { h -> play(Modes.party(h), Modes.party(h).copy(seed = System.nanoTime() + 1)) }
                 Screen.Hall -> HallScreen(onBack = { screen = Screen.Menu })
                 Screen.Settings -> SettingsScreen(onBack = { screen = Screen.Menu }, onNews = { showNews = true })
                 is Screen.Play -> key(s.serial) {
@@ -108,12 +114,12 @@ fun TowerApp(start: Screen = Screen.Menu, autoplay: Boolean = false) {
                         autoplay = autoplay,
                         onFinish = { finish(it) },
                         onQuit = { screen = backTarget(s.configs.first()) },
-                        onRestart = { screen = Screen.Play(s.configs.map { it.copy(seed = System.nanoTime()) }) },
+                        onRestart = { screen = Screen.Play(s.configs.mapIndexed { i, c -> c.copy(seed = System.nanoTime() + i) }) },
                     )
                 }
                 is Screen.Result -> ResultScreen(
                     s,
-                    onAgain = { screen = Screen.Play(s.stats.map { it.config.copy(seed = System.nanoTime()) }) },
+                    onAgain = { screen = Screen.Play(s.stats.mapIndexed { i, p -> p.config.copy(seed = System.nanoTime() + i) }) },
                     onNext = {
                         val lvl = s.stats.first().config.level + 1
                         screen = if (lvl < Store.LEVELS) Screen.Play(listOf(Modes.challenge(lvl))) else Screen.Challenge
@@ -129,7 +135,8 @@ fun TowerApp(start: Screen = Screen.Menu, autoplay: Boolean = false) {
 
 private fun backTarget(c: GameConfig): Screen = when (c.mode) {
     Mode.CHALLENGE -> Screen.Challenge
-    Mode.CITY -> Screen.City
+    Mode.CITY -> Screen.City(c.district)
+    Mode.PARTY -> Screen.Party
     else -> Screen.Menu
 }
 
@@ -140,23 +147,30 @@ private fun record(stats: List<GameStats>): Screen {
     var rank = -1
     var stars = 0
     var improved = false
+    val news = ArrayList<String>()
     when (s.config.mode) {
         Mode.QUICK -> if (s.floors > 0) rank = Store.addScore("quick", Score(s.population, s.floors, now))
-        Mode.TIME -> if (s.floors > 0) rank = Store.addScore("time", Score(s.population, s.floors, now), byFloors = true)
+        Mode.TIME -> if (s.floors > 0) rank = Store.addScore(Store.TIME, Score(s.population, s.floors, now), byFloors = true)
         Mode.CHALLENGE -> {
             stars = Modes.challengeStars(s)
             if (stars > 0) Store.setStars(s.config.level, stars)
         }
         Mode.CITY -> {
-            val old = Store.city()[s.config.plot]
+            val d = s.config.district
+            val before = Store.unlocked(d)
+            val old = Store.city(d)[s.config.plot]
             if (s.floors > 0 && (old == null || old.kind != s.config.kind || s.population > old.population)) {
-                Store.setPlot(s.config.plot, Plot(s.config.kind, s.floors, s.population))
+                Store.setPlot(d, s.config.plot, Plot(s.config.kind, s.floors, s.population, s.roof))
                 improved = true
+                for (m in Modes.milestones(d)) {
+                    if (m.unlock !in before && m.unlock in Store.unlocked(d)) news += tr(R.string.unlocked_now, unlockName(m.unlock))
+                }
             }
         }
         Mode.PARTY -> {}
     }
-    return Screen.Result(stats, rank, stars, improved)
+    Award.evaluate(stats).forEach { news += tr(R.string.award_now, tr(it.title)) }
+    return Screen.Result(stats, rank, stars, improved, news)
 }
 
 @Composable
@@ -171,9 +185,8 @@ fun ResultScreen(r: Screen.Result, onAgain: () -> Unit, onNext: () -> Unit, onBa
         Mode.CITY -> if (s.won) tr(R.string.tower_done) else tr(R.string.tower_unfinished)
         Mode.TIME -> tr(R.string.time_up)
         Mode.PARTY -> {
-            val a = r.stats[0].population
-            val b = r.stats.getOrNull(1)?.population ?: 0
-            if (a == b) tr(R.string.draw) else tr(R.string.player_wins, if (a > b) 1 else 2)
+            val w = r.stats.indexOfFirst { it.won }
+            if (w < 0) tr(R.string.draw) else tr(R.string.player_wins, w + 1)
         }
         Mode.QUICK -> tr(R.string.game_over)
     }
@@ -194,7 +207,23 @@ fun ResultScreen(r: Screen.Result, onAgain: () -> Unit, onNext: () -> Unit, onBa
                 Spacer(Modifier.height(10.dp))
                 Row { for (k in 0 until 3) StarIcon(k < r.stars, Modifier.size(56.dp).padding(4.dp)) }
             }
+            if (s.roof == Roof.SPECIAL) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedTitle(roofName(s.config.kind), 24.sp, Modifier.fillMaxWidth(), outlineWidth = 5.dp)
+            }
             Spacer(Modifier.height(18.dp))
+            if (r.news.isNotEmpty()) {
+                Card {
+                    r.news.forEach {
+                        Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StarIcon(true, Modifier.size(26.dp))
+                            Spacer(Modifier.width(10.dp))
+                            androidx.compose.material3.Text(it, color = textColor(), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             if (s.config.mode == Mode.PARTY) {
                 Row(Modifier.fillMaxWidth()) {
                     r.stats.forEachIndexed { i, p ->

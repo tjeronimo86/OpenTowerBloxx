@@ -3,6 +3,7 @@ package de.tonyapps.towerbloxx.game
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
@@ -39,9 +40,18 @@ data class GameConfig(
     val seed: Long = System.nanoTime(),
     /** Vorgebaute Stockwerke, nur fuer die Pruefung im Emulator. */
     val startFloors: Int = 0,
+    /** Seitlicher Ausschlag des Krans; ein Block ist 2 breit. */
+    val swingWidth: Float = 1.66f,
+    /** Alle 10 Stockwerke kommt ein Balkonblock. */
+    val balconies: Boolean = true,
+    /** Gerade Tuerme bekommen statt des normalen ein Spezialdach. */
+    val specialRoof: Boolean = false,
+    /** Zeitrennen: Kontrollpunkt mit Zeitbonus alle 10 Stockwerke. */
+    val checkpoints: Boolean = false,
+    val district: Int = 0,
 )
 
-enum class GameEvent { SPAWN, DROP, LAND, PERFECT, MISS, CRASH, RESIDENT, ROOF, OVER, WIN, TICK }
+enum class GameEvent { SPAWN, DROP, LAND, PERFECT, MISS, CRASH, RESIDENT, ROOF, OVER, WIN, TICK, CHECKPOINT }
 
 data class GameStats(
     val config: GameConfig,
@@ -50,7 +60,15 @@ data class GameStats(
     val perfects: Int,
     val bestCombo: Int,
     val won: Boolean,
+    val roof: Roof = Roof.NONE,
+    /** Perfekte Balkonbloecke in Folge. */
+    val balconyStreak: Int = 0,
+    /** Schnellste 10 Stockwerke zwischen zwei Kontrollpunkten in Sekunden; 0 = keine. */
+    val bestSegment: Float = 0f,
+    val seconds: Float = 0f,
 )
+
+enum class Roof { NONE, NORMAL, SPECIAL }
 
 /**
  * Die Spiellogik eines Spielers, ohne Android-Abhaengigkeiten.
@@ -65,17 +83,28 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         const val ROPE = 9f
         const val GRAVITY = 26f
         const val HANG_ABOVE = 3.4f
-        const val PERFECT = 0.14f
-        const val MISS_AT = W * 0.55f
+        /** Trefferzonen als Abweichung von der Turmmitte. */
+        const val PERFECT = W * 0.094f
+        const val GOOD = W * 0.19f
+        const val OKAY = W * 0.31f
+        const val MISS_AT = W * 0.5f
+
+        const val COMBO_SECONDS = 6f
+        const val SWING_HEIGHT = 0.33f
+        const val SWAY_PERIOD = 3.6f
+        /** Mehr Ausschlag passt im Hochformat nicht ins Bild. */
+        const val SWAY_MAX = 1.6f
+        const val BALCONY_BONUS = 50
+        private const val CARRY = 0.35f
     }
 
-    class Floor(val off: Float, val kind: Kind, val door: Boolean, val residents: Int, val perfect: Boolean) {
+    class Floor(val off: Float, val kind: Kind, val door: Boolean, val residents: Int, val perfect: Boolean, val balcony: Boolean = false) {
         var squash = 0f
     }
 
     class Debris(
         var x: Float, var y: Float, var vx: Float, var vy: Float,
-        var rot: Float, val spin: Float, val kind: Kind,
+        var rot: Float, val spin: Float, val kind: Kind, val balcony: Boolean,
     )
 
     class Para(var x: Float, var y: Float, val z: Float, val variant: Int, val phase: Float) {
@@ -104,10 +133,14 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
 
     var time = 0f; private set
     var swayAmp = config.wind; private set
-    private val swayFreq = (2 * PI / 3.4).toFloat()
+    private val swayFreq = (2 * PI / SWAY_PERIOD).toFloat()
+    /** Unruhe durch schiefe Bloecke; perfekte Treffer bauen sie ab. */
+    private var wobble = 0f
 
     private var swingT = 0f
-    private val swingAmp = 0.2f
+    private var swingDir = 1f
+    /** Hilfe fuer den Zurueckliegenden im Party-Modus, 0..1. */
+    var help = 0f
 
     // Der aktuelle Block (haengend oder fallend), Unterkante Mitte
     var bx = 0f; private set
@@ -116,6 +149,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
     private var bvx = 0f
     private var bvy = 0f
     var blockKind = config.kind; private set
+    var blockBalcony = false; private set
     var pivotX = 0f; private set
     var pivotY = 0f; private set
 
@@ -130,6 +164,15 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
     var gainSerial = 0; private set
     var lastPerfect = false; private set
     var missSerial = 0; private set
+    var lastBalcony = false; private set
+    var bonusSerial = 0; private set
+    var lastBonus = 0f; private set
+    var lastBonusCheckpoint = false; private set
+    private var balconyRun = 0
+    private var bestBalconyRun = 0
+    private var segmentStart = -1f
+    private var bestSegment = 0f
+    var roof = Roof.NONE; private set
 
     var camX = 0f; private set
     var camY = BASE_TOP + 1.4f; private set
@@ -156,13 +199,14 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
 
     init {
         repeat(config.startFloors) { n ->
-            floors += Floor(0f, kindFor(n), door = n == 0, residents = 0, perfect = true)
+            floors += Floor(0f, kindFor(n), door = n == 0, residents = 0, perfect = true, balcony = balconyAt(n))
             cum += 0f
         }
+        perfects = config.startFloors
         camY = topSurface + 1.4f
     }
 
-    fun stats() = GameStats(config, floors.size, population, perfects, bestCombo, won)
+    fun stats() = GameStats(config, floors.size, population, perfects, bestCombo, won, roof, bestBalconyRun, bestSegment, time)
 
     // ---------------------------------------------------------------- Turm
 
@@ -192,6 +236,15 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
     fun kindFor(n: Int): Kind =
         if (config.cycleKinds) Kind.entries[(n / 10) % Kind.entries.size] else config.kind
 
+    fun balconyAt(n: Int): Boolean = config.balconies && n % 10 == 5
+
+    /** Der Turm schwankt mit Hoehe, Schieflage und Unruhe; eine Kombo beruhigt ihn. */
+    private fun swayTarget(): Float {
+        val raw = config.wind + floors.size * 0.0128f + abs(topRest()) * 0.16f + wobble
+        val calm = if (combo >= 2) 0.65f else 1f
+        return SWAY_MAX * (1f - exp(-raw / SWAY_MAX)) * calm
+    }
+
     // ---------------------------------------------------------------- Ablauf
 
     fun tap() {
@@ -200,31 +253,36 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
     }
 
     private fun drop() {
-        val theta = swingAmp * sin(swingT)
-        val dTheta = swingAmp * cos(swingT) * swingOmega()
-        // Tangentiale Geschwindigkeit am Seilende, gedaempft: der Block soll gut vorhersehbar fallen
-        bvx = ROPE * dTheta * cos(theta) * 0.35f
-        bvy = ROPE * dTheta * sin(theta) * 0.35f
+        // Nur ein Teil des Schwungs bleibt: der Block soll gut vorhersehbar fallen
+        bvx = swingVx() * CARRY
+        bvy = swingVy() * CARRY
         setPhase(Phase.FALLING)
         events(this, GameEvent.DROP)
     }
 
+    // Der Kran faehrt eine Ellipse und wird mit der Hoehe nur wenig schneller
     private fun swingOmega(): Float {
-        val n = floors.size
-        val levelBoost = config.level * 0.08f
-        return min(2.2f + n * 0.018f + levelBoost, 3.9f) * config.swingSpeed
+        val period = 3f - 0.2f * min(floors.size / 300f, 1f)
+        return (2 * PI).toFloat() / period * config.swingSpeed * (1f - 0.12f * help)
     }
+
+    private fun swingVx() = config.swingWidth * cos(swingT) * swingDir * swingOmega()
+    private fun swingVy() = -SWING_HEIGHT * sin(swingT) * swingOmega()
 
     private fun setPhase(p: Phase) {
         phase = p
         phaseTime = 0f
     }
 
-    private fun hangBottom() = topSurface + HANG_ABOVE
+    /** Je hoeher der Turm, desto hoeher haengt der Block: bis zu ein Stockwerk mehr Fallhoehe. */
+    private fun hangBottom(): Float {
+        val n = floors.size
+        val extra = if (n <= 100) n / 200f else min(0.5f + (n - 100) / 300f, 1f)
+        return topSurface + HANG_ABOVE + extra - 0.8f * help
+    }
 
     private fun updateHanging(dt: Float) {
         swingT += dt * swingOmega()
-        val theta = swingAmp * sin(swingT)
         pivotX = camX
         pivotY = hangBottom() + H + ROPE
         var lift = 0f
@@ -233,9 +291,9 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
             lift = 6f * (1 - k) * (1 - k)
             if (k >= 1f) setPhase(Phase.HANGING)
         }
-        bx = pivotX + ROPE * sin(theta)
-        by = pivotY - ROPE * cos(theta) - H + lift
-        brot = theta
+        bx = pivotX + config.swingWidth * sin(swingT) * swingDir
+        by = hangBottom() + SWING_HEIGHT * cos(swingT) + lift
+        brot = atan2(bx - pivotX, max(pivotY - by - H, 1f))
     }
 
     fun update(dtIn: Float) {
@@ -249,13 +307,15 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         camY += (wantY - camY) * min(1f, dt * 3f)
         camX += (topRest() - camX) * min(1f, dt * 2f)
         shake = max(0f, shake - dt * 1.2f)
+        swayAmp += (swayTarget() - swayAmp) * min(1f, dt * 1.5f)
 
         if (comboTimer > 0f) {
-            comboTimer = max(0f, comboTimer - dt / 7f)
+            comboTimer = max(0f, comboTimer - dt / COMBO_SECONDS)
             if (comboTimer == 0f) combo = 0
         }
 
-        if (config.timeLimit > 0f && !finished) {
+        // Die Uhr laeuft erst, wenn der erste Block steht
+        if (config.timeLimit > 0f && !finished && floors.isNotEmpty()) {
             timeLeft = max(0f, timeLeft - dt)
             val sec = timeLeft.toInt()
             if (timeLeft < 10f && sec != lastTick) {
@@ -301,7 +361,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
                     events(this, GameEvent.ROOF)
                     burst(topX(), topSurface + 0.5f, 14)
                     endAfterWait = Phase.WIN
-                    waitFor = 1.4f
+                    waitFor = 2.2f
                     setPhase(Phase.WAIT)
                 }
             }
@@ -316,12 +376,14 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
 
     private fun spawn() {
         blockKind = kindFor(floors.size)
+        blockBalcony = balconyAt(floors.size)
         swingT = rnd.nextFloat() * (2 * PI).toFloat()
+        swingDir = if (rnd.nextBoolean()) 1f else -1f
         // Der Computer trifft meistens perfekt, manchmal bewusst daneben: zeigt Schwanken und Fehlwuerfe
         val r = rnd.nextFloat()
         autoTarget = when {
             r < 0.7f -> 0f
-            r < 0.95f -> (if (rnd.nextBoolean()) 1f else -1f) * (0.25f + rnd.nextFloat() * 0.4f)
+            r < 0.97f -> (if (rnd.nextBoolean()) 1f else -1f) * (0.22f + rnd.nextFloat() * 0.35f)
             else -> 1.4f
         }
         setPhase(Phase.LOWERING)
@@ -344,26 +406,33 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
             combo = if (comboTimer > 0f) combo + 1 else 1
             comboTimer = 1f
             bestCombo = max(bestCombo, combo)
-            swayAmp = max(config.wind, swayAmp * 0.7f)
+            wobble *= 0.7f
         } else {
             combo = 0
             comboTimer = 0f
-            swayAmp = min(1.3f, swayAmp + a(dx) * 0.45f)
+            wobble = min(1.2f, wobble + a(dx) * 0.35f)
+        }
+        val balcony = blockBalcony
+        if (balcony) {
+            balconyRun = if (perfect) balconyRun + 1 else 0
+            bestBalconyRun = max(bestBalconyRun, balconyRun)
         }
         val gain = when {
-            perfect -> min(10 + 5 * combo, 60)
-            a(dx) < 0.45f -> 8
-            else -> 5
+            perfect -> min(10 + 5 * combo, 60) + if (balcony) BALCONY_BONUS else 0
+            a(dx) < GOOD -> 8
+            a(dx) < OKAY -> 5
+            else -> 3
         }
         // Das erste Stockwerk sitzt immer mittig auf dem Fundament
         val off = if (perfect || n == 0) 0f else dx
-        val floor = Floor(off, blockKind, door = n == 0, residents = gain, perfect = perfect)
+        val floor = Floor(off, blockKind, door = n == 0, residents = gain, perfect = perfect, balcony = balcony)
         floor.squash = 1f
         floors += floor
         cum += (if (cum.isEmpty()) 0f else cum.last()) + off
         population += gain
         lastGain = gain
         lastPerfect = perfect
+        lastBalcony = balcony
         gainSerial++
         shake = if (perfect) 0.08f else 0.16f
 
@@ -375,10 +444,17 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
 
         events(this, GameEvent.LAND)
         if (perfect) events(this, GameEvent.PERFECT)
+        if (config.checkpoints) timeBonus(perfect)
+        // Im Party-Modus kann der Aufrufer das Spiel beim Landen beenden
+        if (finished) return
 
         val target = config.targetFloors
         when {
-            target > 0 && floors.size >= target && config.roofAtEnd -> setPhase(Phase.ROOFING)
+            target > 0 && floors.size >= target && config.roofAtEnd -> {
+                roof = if (config.specialRoof && perfects * 5 >= floors.size * 2) Roof.SPECIAL else Roof.NORMAL
+                if (roof == Roof.SPECIAL) population += population / 4
+                setPhase(Phase.ROOFING)
+            }
             target > 0 && floors.size >= target -> {
                 endAfterWait = Phase.WIN
                 waitFor = 1.2f
@@ -391,11 +467,36 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         }
     }
 
+    /** +1 s je perfektem Block; alle 10 Stockwerke ein Bonus, der mit der Hoehe kleiner wird. */
+    private fun timeBonus(perfect: Boolean) {
+        val n = floors.size
+        var bonus = if (perfect) 1f else 0f
+        lastBonusCheckpoint = n % 10 == 0
+        if (n == 1) segmentStart = time
+        if (lastBonusCheckpoint) {
+            bonus += max(0f, 15f - 0.6f * (n / 10 + 1))
+            val seg = time - segmentStart
+            if (n > 10 && (bestSegment == 0f || seg < bestSegment)) bestSegment = seg
+            segmentStart = time
+            events(this, GameEvent.CHECKPOINT)
+        }
+        if (bonus > 0f) {
+            timeLeft += bonus
+            lastBonus = bonus
+            bonusSerial++
+        }
+    }
+
+    /** Beendet das Spiel sofort, etwa wenn im Wettrennen der andere am Ziel ist. */
+    fun halt() {
+        if (!finished) setPhase(Phase.OVER)
+    }
+
     private fun a(x: Float) = abs(x)
 
     private fun miss(dx: Float) {
         val dir = if (dx == 0f) 1f else sign(dx)
-        debris += Debris(bx, by, bvx + dir * 1.6f, max(bvy, -2f), brot, dir * -3.2f, blockKind)
+        debris += Debris(bx, by, bvx + dir * 1.6f, max(bvy, -2f), brot, dir * -3.2f, blockKind, blockBalcony)
         combo = 0
         comboTimer = 0f
         missSerial++
@@ -418,12 +519,10 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
     /** Wo landet der Block, wenn er jetzt faellt? Abweichung zur Turmmitte, oder null. */
     fun predictLandingDx(): Float? {
         if (phase != Phase.HANGING) return null
-        val theta = swingAmp * sin(swingT)
-        val dTheta = swingAmp * cos(swingT) * swingOmega()
         var x = bx
         var y = by
-        val vx = ROPE * dTheta * cos(theta) * 0.35f
-        var vy = ROPE * dTheta * sin(theta) * 0.35f
+        val vx = swingVx() * CARRY
+        var vy = swingVy() * CARRY
         val step = 1f / 240f
         var t = 0f
         while (y > topSurface && t < 3f) {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3 – December 17, 2026
+- New game feel modelled on the original: the crane flies an ellipse and barely speeds up with height
+- Towers sway more the higher they get and the block gradually hangs higher; a combo calms the tower
+- New hit zones: perfect is a little more generous, and a block that is less than half on falls off
+- Time Attack starts with 44 seconds, +1 second per perfect block and checkpoints every 10 floors; its leaderboard starts fresh
+- Balcony blocks every 10 floors with a big bonus for perfect drops
+- A roof for each building type and four special roofs for straight towers: observatory, windmill, roof garden and crown
+- Build City with three districts and milestones; your existing city stays as Old Town
+- Party is now a race to a chosen height
+- 20 awards in the Hall of Fame
+- Camera move during combos, sun with lens flare
+
 ## 1.2 – November 12, 2026
 - Look closer to the original: camera nearer to the tower with stronger perspective
 - Floors in real 3D: protruding window frames, sills, flower boxes, bay windows, canopies and corner columns

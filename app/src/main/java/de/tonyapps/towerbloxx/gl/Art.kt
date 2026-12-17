@@ -639,7 +639,11 @@ object Art {
     const val SPRITE_POLE = 22
     const val SPRITE_MOON = 23
 
-    private const val ROWS = 6
+    const val SPRITE_GLOW = 24
+    const val SPRITE_RING = 25
+    const val SPRITE_DISC = 26
+
+    private const val ROWS = 7
 
     fun spriteUv(cell: Int): FloatArray {
         val cx = cell % 4
@@ -679,6 +683,9 @@ object Art {
         cell(c, SPRITE_CONE) { cone(it) }
         cell(c, SPRITE_POLE) { pole(it) }
         cell(c, SPRITE_MOON) { moon(it) }
+        cell(c, SPRITE_GLOW) { glow(it) }
+        cell(c, SPRITE_RING) { ring(it) }
+        cell(c, SPRITE_DISC) { it.drawCircle(128f, 128f, 90f, fill(alpha(Color.WHITE, 0.5f))) }
         return bmp
     }
 
@@ -948,6 +955,27 @@ object Art {
         c.drawRect(70f, 40f, 186f, 52f, fill(0xFF6B3E1F.toInt()))
         for (x in listOf(78f, 112f, 144f, 178f)) c.drawCircle(x, 36f, 6f, fill(0xFFE6E8EC.toInt()))
         c.drawRect(120f, 20f, 136f, 256f, stroke(OUTLINE, 3f))
+    }
+
+    // Bausteine fuer Sonne und Linsenreflex, weiss und spaeter eingefaerbt
+    private fun glow(c: Canvas) {
+        c.drawCircle(128f, 128f, 124f, paint().apply {
+            shader = RadialGradient(
+                128f, 128f, 124f,
+                intArrayOf(Color.WHITE, alpha(Color.WHITE, 0.85f), alpha(Color.WHITE, 0.22f), alpha(Color.WHITE, 0f)),
+                floatArrayOf(0f, 0.2f, 0.45f, 1f), Shader.TileMode.CLAMP,
+            )
+        })
+    }
+
+    private fun ring(c: Canvas) {
+        c.drawCircle(128f, 128f, 120f, paint().apply {
+            shader = RadialGradient(
+                128f, 128f, 120f,
+                intArrayOf(alpha(Color.WHITE, 0f), alpha(Color.WHITE, 0f), alpha(Color.WHITE, 0.7f), alpha(Color.WHITE, 0f)),
+                floatArrayOf(0f, 0.68f, 0.86f, 1f), Shader.TileMode.CLAMP,
+            )
+        })
     }
 
     private fun moon(c: Canvas) {

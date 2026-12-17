@@ -1,5 +1,17 @@
 # Update-Verlauf
 
+## 1.3 – 17. Dezember 2026
+- Neues Spielgefühl nach dem Vorbild des Originals: Der Kran fliegt eine Ellipse und wird mit der Höhe kaum schneller
+- Türme schwanken mit der Höhe immer stärker, der Block hängt nach und nach höher; eine Kombo beruhigt den Turm
+- Neue Trefferzonen: Perfekt ist etwas großzügiger, weniger als halb getroffen fällt der Block herunter
+- Zeitrennen mit 44 Sekunden Start, +1 Sekunde je perfektem Block und Kontrollpunkten alle 10 Stockwerke; die Bestenliste dafür beginnt neu
+- Balkonblöcke alle 10 Stockwerke mit großem Bonus für perfekte Treffer
+- Eigene Dächer je Haustyp und vier Spezialdächer für gerade Türme: Sternwarte, Windmühle, Dachgarten und Krone
+- Stadt bauen mit drei Bezirken und Meilensteinen; die bisherige Stadt bleibt als Altstadt erhalten
+- Party als Wettrennen auf eine gewählte Höhe
+- 20 Auszeichnungen in der Ruhmeshalle
+- Kamerafahrt bei Kombos, Sonne mit Linsenreflex
+
 ## 1.2 – 12. November 2026
 - Optik näher am Original: Kamera dichter am Turm mit stärkerer Perspektive
 - Stockwerke in echtem 3D: vorstehende Fensterrahmen, Fensterbänke, Blumenkästen, Erker, Vordächer und Ecksäulen
