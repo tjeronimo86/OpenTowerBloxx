@@ -65,7 +65,7 @@ object Skyline {
                 if (share != shares.last()) { hw *= 0.74f; hd *= 0.74f }
             }
             // Dach: Technik, Wassertank, Garten, Spitze oder Landeplatz
-            when (rnd.nextInt(6)) {
+            when (if (tiers > 1) rnd.nextInt(8) else rnd.nextInt(8).let { if (it == 3) 5 else it }) {
                 0 -> { // Wassertank auf Stelzen
                     for (sx in listOf(-0.5f, 0.5f)) for (sz in listOf(-0.5f, 0.5f)) iron.box(x + sx - 0.07f, y, z + sz - 0.07f, x + sx + 0.07f, y + 1.1f, z + sz + 0.07f, M)
                     wood.lathe(listOf(0.85f to y + 1.1f, 0.85f to y + 2.4f), 12, M, x, z)
@@ -81,7 +81,7 @@ object Skyline {
                     red.ball(x, y + 2.3f + h * 0.18f, z, 0.28f, M, 1f, 8, 5)
                 }
                 3 -> { // Spitzhelm
-                    trim.lathe(listOf(hw * 1.2f to y + 0.2f, hw * 0.75f to y + hw * 1.1f, hw * 0.12f to y + hw * 2.4f, 0f to y + hw * 3.4f), 4, M, x, z, smooth = false, turn = (PI / 4).toFloat())
+                    trim.lathe(listOf(hw * 1.2f to y + 0.2f, hw * 0.8f to y + hw * 0.7f, hw * 0.1f to y + hw * 1.6f, 0f to y + hw * 2.6f), 4, M, x, z, smooth = false, turn = (PI / 4).toFloat())
                 }
                 else -> { // Klimageraete
                     trim.box(x - hw * 0.55f, y, z - hd * 0.3f, x + hw * 0.1f, y + 1.2f, z + hd * 0.4f, M)

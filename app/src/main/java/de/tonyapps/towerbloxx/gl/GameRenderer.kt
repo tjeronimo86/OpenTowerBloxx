@@ -428,6 +428,8 @@ class GameRenderer(
         skyTop = mixc(skyTop, floatArrayOf(0.03f, 0.03f, 0.13f), spaceK)
         skyBottom = mixc(skyBottom, floatArrayOf(0.13f, 0.09f, 0.3f), spaceK)
         val fogColor = mixc(skyBottom, skyTop, if (night) 0.25f else 0.18f)
+        // Ferne Haeuser verblassen ins Blaeuliche statt ins Beige, so bleiben ihre Farben klar
+        val haze = if (night) fogColor else mixc(fogColor, floatArrayOf(0.78f, 0.86f, 0.96f), 0.55f * (1f - spaceK))
         drawSky(skyTop, skyBottom, g, aspect)
         sun[0] = 0.66f - (ang - 0.34f) * 1.6f
         sun[1] = 0.46f + 0.1f * sin(g.camY * 0.02f)
@@ -482,9 +484,9 @@ class GameRenderer(
             GLES30.glUniform3f(lit.u("uAmbient"), 0.55f, 0.56f, 0.62f)
             GLES30.glUniform1f(lit.u("uGlow"), 0.8f)
         }
-        GLES30.glUniform3f(lit.u("uFogColor"), fogColor[0], fogColor[1], fogColor[2])
+        GLES30.glUniform3f(lit.u("uFogColor"), haze[0], haze[1], haze[2])
         GLES30.glUniform3f(lit.u("uEye"), eye[0], eye[1], eye[2])
-        GLES30.glUniform2f(lit.u("uFog"), 38f, 235f - 150f * spaceK)
+        GLES30.glUniform2f(lit.u("uFog"), 42f, 260f - 170f * spaceK)
         GLES30.glUniform1i(lit.u("uTex"), 0)
         GLES30.glUniform1i(lit.u("uShadow"), 1)
         GLES30.glUniform1f(lit.u("uShadowOn"), if (shadowsOn) 1f else 0f)
@@ -827,8 +829,8 @@ class GameRenderer(
                 bind(spriteTex)
                 if (isUfo) {
                     val pulse = 0.4f + 0.2f * sin(g.time * 4f + f.phase)
-                    if (f.cell == Fig.UFO) spr(Art.SPRITE_GLOW, x, y - f.size * 0.62f, f.z, f.size * 0.75f, f.size * 1.5f, 0f, pulse * a, 0.55f, 1f, 0.5f)
-                    else spr(Art.SPRITE_GLOW, x, y - f.size * 0.62f, f.z, f.size * 0.75f, f.size * 1.5f, 0f, pulse * a, 1f, 0.5f, 0.85f)
+                    if (f.cell == Fig.UFO) spr(Art.SPRITE_GLOW, x, y - f.size * 0.5f, f.z, f.size * 0.62f, f.size * 1.5f, 0f, pulse * a, 0.55f, 1f, 0.5f)
+                    else spr(Art.SPRITE_GLOW, x, y - f.size * 0.5f, f.z, f.size * 0.62f, f.size * 1.5f, 0f, pulse * a, 1f, 0.5f, 0.85f)
                 } else {
                     // Kondensstreifen
                     val l = f.size * 2.6f

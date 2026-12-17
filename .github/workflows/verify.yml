@@ -6,6 +6,9 @@ on:
       script:
         description: Pruefskript in tools/ci
         default: verify
+      build_number:
+        description: Wenn gesetzt, zusaetzlich eine installierbare Test-APK mit dieser Nummer als Artefakt
+        default: ''
 
 permissions:
   contents: write
@@ -28,6 +31,16 @@ jobs:
 
       - name: Debug-APK bauen
         run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Test-APK bauen
+        if: inputs.build_number != ''
+        run: GITHUB_RUN_NUMBER=${{ inputs.build_number }} gradle assembleRelease --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.build_number != ''
+        with:
+          name: test-apk
+          path: app/build/outputs/apk/release/app-release.apk
 
       - name: KVM freigeben
         run: |
