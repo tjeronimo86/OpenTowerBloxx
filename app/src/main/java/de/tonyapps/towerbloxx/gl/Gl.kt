@@ -284,12 +284,14 @@ uniform vec4 uTint;
 uniform vec2 uUvScale;
 uniform float uUnlit;
 uniform float uGlow;
+uniform float uShadowOn;
 in vec3 vNormal;
 in vec2 vUv;
 in vec3 vWorld;
 in vec3 vShadow;
 out vec4 outColor;
 float shade() {
+    if (uShadowOn < 0.5) return 1.0;
     if (vShadow.x <= 0.0 || vShadow.x >= 1.0 || vShadow.y <= 0.0 || vShadow.y >= 1.0 || vShadow.z >= 1.0) return 1.0;
     float e = 1.4 / 2048.0;
     float sum = 0.0;

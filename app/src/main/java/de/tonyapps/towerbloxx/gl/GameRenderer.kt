@@ -390,6 +390,7 @@ class GameRenderer(
         val now = System.nanoTime()
         val dt = if (lastNanos == 0L) 0f else ((now - lastNanos) / 1e9f)
         lastNanos = now
+        watchSpeed(dt)
         repeat(DebugFlags.simSteps) { games.forEach { it.update(dt) } }
 
         GLES30.glViewport(0, 0, width, height)
@@ -476,23 +477,25 @@ class GameRenderer(
         val grid = shadow.size / 2f
         lightVp[12] = kotlin.math.round(lightVp[12] * grid) / grid
         lightVp[13] = kotlin.math.round(lightVp[13] * grid) / grid
-        depthPass = true
-        GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
-        shadow.begin()
-        depth.use()
-        GLES30.glUniformMatrix4fv(depth.u("uVp"), 1, false, lightVp, 0)
-        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
-        GLES30.glDepthMask(true)
-        GLES30.glDisable(GLES30.GL_BLEND)
-        GLES30.glDisable(GLES30.GL_CULL_FACE)
-        GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
-        GLES30.glPolygonOffset(1.5f, 3f)
-        drawSolids(g)
-        GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
-        shadow.end()
-        depthPass = false
-        GLES30.glViewport(index * (vw + 4), 0, vw, vh)
-        GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+        if (shadowsOn) {
+            depthPass = true
+            GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+            shadow.begin()
+            depth.use()
+            GLES30.glUniformMatrix4fv(depth.u("uVp"), 1, false, lightVp, 0)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glDisable(GLES30.GL_CULL_FACE)
+            GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
+            GLES30.glPolygonOffset(1.5f, 3f)
+            drawSolids(g)
+            GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
+            shadow.end()
+            depthPass = false
+            GLES30.glViewport(index * (vw + 4), 0, vw, vh)
+            GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+        }
 
         lit.use()
         GLES30.glUniformMatrix4fv(lit.u("uVp"), 1, false, vp, 0)
@@ -512,6 +515,7 @@ class GameRenderer(
         GLES30.glUniform2f(lit.u("uFog"), 32f, 200f)
         GLES30.glUniform1i(lit.u("uTex"), 0)
         GLES30.glUniform1i(lit.u("uShadow"), 1)
+        GLES30.glUniform1f(lit.u("uShadowOn"), if (shadowsOn) 1f else 0f)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadow.tex)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -935,7 +939,24 @@ class GameRenderer(
         return t * t * (3f - 2f * t)
     }
 
+    /** Dauern Bilder im Schnitt laenger als 26 ms, entfallen die Schatten bis zum naechsten App-Start. */
+    private fun watchSpeed(dt: Float) {
+        if (!shadowsOn) return
+        frames++
+        // Die ersten Bilder enthalten das Laden, Aussetzer ueber 0,5 s zaehlen nicht
+        if (frames < 40 || dt > 0.5f) return
+        slow += (dt - slow) * 0.02f
+        if (frames > 160 && slow > 0.026f) {
+            shadowsOn = false
+            android.util.Log.i("TowerGl", "Schatten aus: ${(slow * 1000).toInt()} ms je Bild")
+        }
+    }
+
+    private var frames = 0
+    private var slow = 0.016f
+
     private companion object {
+        @Volatile var shadowsOn = true
         val CONFETTI = listOf(
             floatArrayOf(0.95f, 0.42f, 0.36f), floatArrayOf(1f, 0.78f, 0.3f), floatArrayOf(0.4f, 0.72f, 0.9f), floatArrayOf(0.55f, 0.8f, 0.45f),
         )
