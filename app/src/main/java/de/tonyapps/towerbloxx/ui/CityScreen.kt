@@ -303,7 +303,8 @@ private fun MilestoneBar(district: Int, plots: Array<Plot?>) {
         Text(
             if (next == null) tr(R.string.district_complete)
             else tr(R.string.next_goal, NumberFormat.getIntegerInstance().format(next.population), unlockName(next.unlock)),
-            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            color = textColor(), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(panelColor()).padding(horizontal = 12.dp, vertical = 5.dp),
         )
     }
 }

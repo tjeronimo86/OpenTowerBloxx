@@ -31,8 +31,8 @@ class DebugPlayActivity : ComponentActivity() {
         val start = when (mode) {
             "time" -> Screen.Play(listOf(Modes.time().copy(seed = 7)))
             "challenge" -> Screen.Play(listOf(Modes.challenge(intent.getIntExtra("level", 0)).copy(seed = 7, startFloors = intent.getIntExtra("floors", 0))))
-            "city" -> Screen.Play(listOf(Modes.city(Kind.entries[intent.getIntExtra("kind", 0)], 12, 0, true).copy(seed = 7, startFloors = intent.getIntExtra("floors", 0))))
-            "party" -> Screen.Play(listOf(Modes.party().copy(seed = 7), Modes.party().copy(seed = 8)))
+            "city" -> Screen.Play(listOf(Modes.city(Kind.entries[intent.getIntExtra("kind", 0)], 12, 0, !intent.getBooleanExtra("plain", false)).copy(seed = 7, startFloors = intent.getIntExtra("floors", 0))))
+            "party" -> Screen.Play(listOf(Modes.party().copy(seed = 7, startFloors = intent.getIntExtra("floors", 0)), Modes.party().copy(seed = 8, startFloors = intent.getIntExtra("floors", 0))))
             "citymap" -> {
                 // Beispielstadt: alle Haustypen, normale und Spezialdaecher
                 if (intent.getBooleanExtra("demo", false)) for (d in 0..1) for (i in 0 until 25) {

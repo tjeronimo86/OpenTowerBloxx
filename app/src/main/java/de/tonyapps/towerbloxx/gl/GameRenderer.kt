@@ -407,7 +407,8 @@ class GameRenderer(
         drawSky(skyTop, skyBottom, g, aspect)
         sun[0] = 0.66f - (ang - 0.34f) * 1.6f
         sun[1] = 0.46f + 0.1f * sin(g.camY * 0.02f)
-        val sunTarget = if (night) 0f else sunVisible(g) * (1f - 0.5f * spaceK)
+        // Unten verdeckt die Skyline die Sonne, der Reflex kommt erst mit der Hoehe
+        val sunTarget = if (night) 0f else sunVisible(g) * (1f - 0.5f * spaceK) * smooth((g.camY - 18f) / 30f)
         flares[index] += (sunTarget - flares[index]) * min(1f, step * 6f)
         flare = flares[index]
         if (!night) drawSun(aspect)

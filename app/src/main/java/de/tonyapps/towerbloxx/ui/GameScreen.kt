@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -365,7 +367,9 @@ private fun PlayerHud(hud: Hud, config: GameConfig, player: Int) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val narrow = player > 0
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Im Querformat liegt die Navigationsleiste rechts ueber dem zweiten Spieler
+    val side = if (player == 2) WindowInsets.navigationBars.asPaddingValues().calculateEndPadding(LayoutDirection.Ltr) else 0.dp
+    BoxWithConstraints(Modifier.fillMaxSize().padding(end = side)) {
         val h = maxHeight
         // Hoehenmarken: gestrichelte Linie mit Beschriftung rechts
         Canvas(Modifier.fillMaxSize()) {
