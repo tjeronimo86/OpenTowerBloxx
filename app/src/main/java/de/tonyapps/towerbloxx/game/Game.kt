@@ -97,6 +97,10 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         const val BALCONY_BONUS = 50
         private const val CARRY = 0.35f
 
+        /** Hoehe des Schirm-Mittelpunkts ueber dem Dach, wenn die Fuesse aufsetzen. */
+        private const val PARA_FEET = 0.46f
+        const val PARA_CHEER = 1.25f
+
         const val STYLE_LOFT = 2
         const val STYLE_DOOR = 3
         const val STYLE_BALCONY = 4
@@ -118,8 +122,12 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
         var rot: Float, val spin: Float, val kind: Kind, val style: Int,
     )
 
-    class Para(var x: Float, var y: Float, val z: Float, val variant: Int, val phase: Float) {
-        var done = false
+    class Para(var x: Float, var y: Float, var z: Float, val variant: Int, val phase: Float) {
+        /** Zeit seit der Landung, -1 = noch in der Luft. */
+        var landed = -1f
+        /** Platz auf dem Dach relativ zur Turmmitte und Stockwerk der Landung. */
+        var spot = 0f
+        var floor = 0
     }
 
     /** Partikel: 0 = Wolke/Staub, 1 = Stern, 2 = Funkeln, 3..6 = Konfetti, 7 = Lichtblitz */
@@ -590,22 +598,43 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
 
     private fun updateParas(dt: Float) {
         val tx = topX()
-        val ty = topSurface + 0.35f
+        val ty = topSurface + PARA_FEET
         val it = paras.iterator()
         while (it.hasNext()) {
             val p = it.next()
-            p.y -= dt * 1.9f
-            val dist = p.y - ty
-            val pull = min(1f, dt * (if (dist < 3f) 2.5f else 0.6f))
-            p.x += (tx - p.x) * pull + sin(time * 2f + p.phase) * dt * 0.4f
-            if (dist <= 0f || p.y < camY - 10f) {
-                it.remove()
-                if (dist <= 0f) {
-                    events(this, GameEvent.RESIDENT)
-                    fx += Fx(p.x, ty, p.z, 0f, 0.6f, 0.5f, 2, 0.8f, 0f, 0f)
+            if (p.landed >= 0f) {
+                // Auf dem Dach kurz jubeln, dann ins Haus; ein neuer Block beendet das sofort
+                p.landed += dt
+                p.x = tx + p.spot
+                p.y = ty
+                if (p.landed > PARA_CHEER || p.floor != floors.size) {
+                    it.remove()
+                    if (p.floor == floors.size) fx += Fx(p.x, ty, p.z, 0f, 0.6f, 0.5f, 2, 0.8f, 0f, 0f)
                 }
+                continue
+            }
+            val dist = p.y - ty
+            // Kurz vor dem Dach wird gebremst
+            p.y -= dt * if (dist < 1.2f) 1.3f else 1.9f
+            val pull = min(1f, dt * (if (dist < 3f) 2.5f else 0.6f))
+            val goal = tx + sin(p.phase * 7f) * 0.6f
+            p.x += (goal - p.x) * pull + sin(time * 1.7f + p.phase) * dt * 0.35f
+            if (dist < 3f) p.z += ((0.1f + (p.phase % 1f) * 0.6f) - p.z) * pull
+            if (dist <= 0f && floors.isNotEmpty() && abs(p.x - tx) < 0.95f) {
+                p.landed = 0f
+                p.spot = p.x - tx
+                p.floor = floors.size
+                events(this, GameEvent.RESIDENT)
+                puff(p.x, topSurface, p.z)
+            } else if (dist <= -1.5f || p.y < camY - 10f) {
+                it.remove()
+                if (p.y >= camY - 10f) events(this, GameEvent.RESIDENT)
             }
         }
+    }
+
+    private fun puff(x: Float, y: Float, z: Float) {
+        for (s in listOf(-1f, 1f)) fx += Fx(x + s * 0.12f, y + 0.02f, z + 0.1f, s * 0.5f, 0.12f, 0.45f, 0, 0.3f, 0f, 0f)
     }
 
     private fun puffs(x: Float, y: Float, count: Int) {

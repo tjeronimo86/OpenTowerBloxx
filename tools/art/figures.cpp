@@ -69,6 +69,10 @@ static float noise(V p) {
 static float fbm(V p) { float s = 0, a = .5f; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03f + v(3, 7, 1); a *= .5f; } return s; }
 
 // --- Mensch, Fuesse bei y = 0, Scheitel bei etwa 1
+// Bewegungsphase 0..2 pi und geschlossene Augen fuer die Animationsbilder
+static float PH = 0;
+static bool ANIM = false, BLINK = false;
+
 struct Who { unsigned skin, hair, shirt, pants, shoe; int style; /*0 kurz,1 Zopf,2 Helm,3 lang,4 Glatze+Bart,5 Dutt*/ int pose; /*0 Schirm,1 winken,2/3 gehen,4 Klemmbrett*/ unsigned extra; };
 static void person(H& h, V p, const Who& w) {
     if (len(p - v(0, .5f, 0)) > .95f) { add(h, len(p - v(0, .5f, 0)) - .85f, v(1, 1, 1)); return; }
@@ -79,6 +83,15 @@ static void person(H& h, V p, const Who& w) {
         V hip = v(s * .07f, .33f, 0), knee = v(s * .082f, .2f, .02f + s * l * .55f), foot = v(s * .085f, .06f, s * l);
         if (w.pose == 0) { knee = v(s * .1f, .2f, .07f); foot = v(s * .115f + .02f, .06f + (s > 0 ? .03f : 0), -.01f); }
         if (w.pose > 1 && w.pose < 4 && s * l < 0) foot.y += .03f;
+        if (ANIM && w.pose == 2) { // Schritt: Fuss hebt beim Vorschwingen ab, Knie geht voraus
+            float a = PH + (s > 0 ? 0 : 3.14159f), sw = sinf(a), up = max(0.f, cosf(a));
+            foot = v(s * .085f, .06f + .085f * up, .15f * sw - .01f);
+            knee = v(s * .082f, .2f + .035f * up, .075f * sw + .035f + .06f * up);
+        }
+        if (ANIM && w.pose == 0) { // Strampeln am Schirm
+            float a = PH + (s > 0 ? 0 : 3.14159f);
+            knee = v(s * .1f, .205f + .02f * sinf(a), .06f + .045f * sinf(a)); foot = v(s * .12f, .075f + .03f * sinf(a), -.02f + .085f * sinf(a - .7f));
+        }
         H q; add(q, cap(p, hip, knee, .07f, .062f), pants); add(q, cap(p, knee, foot, .062f, .054f), pants, .03f);
         add(h, q.d, q.c, h.d > 1e8f ? 0 : .035f, .06f);
         V f = p - foot - v(0, -.022f, .035f);
@@ -97,6 +110,10 @@ static void person(H& h, V p, const Who& w) {
         else if (w.pose == 2 || w.pose == 3) { el = v(s * .17f, .43f, -s * l * .7f); ha = v(s * .165f, .34f, -s * l * 1.2f + .05f); }
         else if (w.pose == 4) { el = v(s * .18f, .43f, .06f); ha = v(s * .09f, .42f, .19f); }
         else { el = v(s * .18f, .43f, 0); ha = v(s * .185f, .32f, .04f); }
+        if (ANIM && w.pose == 2) { float a = sinf(PH + (s > 0 ? 3.14159f : 0)); el = v(s * .165f, .43f, .085f * a - .01f); ha = v(s * .155f, .345f + .03f * fabsf(a), .16f * a + .05f); }
+        if (ANIM && w.pose == 0) { el.x += .012f * s * sinf(PH); ha.y += .012f * sinf(PH + s); }
+        if (ANIM && w.pose == 1 && s > 0) { float a = sinf(PH); el = v(.235f, .6f, .03f); ha = v(.30f + .075f * a, .775f - .02f * fabsf(a), .07f); }
+        if (ANIM && w.pose == 4 && s > 0) ha = v(.05f + .03f * sinf(PH), .47f + .015f * cosf(PH * 2), .235f);
         V cuff = mix(el, ha, .25f);
         add(h, cap(p, sh, el, .052f, .047f), shirt, .025f, .06f);
         add(h, cap(p, el, cuff, .047f, .046f), shirt, .012f, .06f);
@@ -115,6 +132,11 @@ static void person(H& h, V p, const Who& w) {
     }
     // Kopf
     V c = v(0, .775f, .005f), q = p - c;
+    if (ANIM) { // Kopf wippt und neigt sich leicht mit
+        float n = w.pose == 4 ? .09f * sinf(PH) : 0, t = w.pose == 1 ? .07f * sinf(PH) : w.pose == 0 ? .05f * sinf(PH) : .025f * sinf(PH);
+        q = rz(rx(q + v(0, .1f, 0), n), t) - v(0, .1f, 0);
+        if (w.pose == 2) q.y += .008f * cosf(PH * 2);
+    }
     add(h, cap(p, v(0, .6f, 0), v(0, .66f, 0), .048f), skin, .02f);
     V sk = skin;
     float ck = min(hypotf(fabsf(q.x) - .105f, q.y + .05f), 1.f);
@@ -123,8 +145,11 @@ static void person(H& h, V p, const Who& w) {
     for (int s = -1; s <= 1; s += 2) {
         add(h, ell(q - v(s * .184f, -.015f, 0), v(.03f, .042f, .03f)), skin, .012f);
         V e = q - v(s * .066f, .0f, .16f);
-        add(h, ell(e, v(.022f, .034f, .018f)), hex(0x2A1B18), 0, .8f);
-        add(h, ell(e - v(-.007f, .013f, .015f), v(.008f, .01f, .006f)), v(1, 1, 1), 0, .3f, .6f);
+        if (BLINK) add(h, cap(e, v(-.02f, 0, .008f), v(.02f, 0, .008f), .006f), hex(0x2A1B18));
+        else {
+            add(h, ell(e, v(.022f, .034f, .018f)), hex(0x2A1B18), 0, .8f);
+            add(h, ell(e - v(-.007f, .013f, .015f), v(.008f, .01f, .006f)), v(1, 1, 1), 0, .3f, .6f);
+        }
         if (w.style != 2) add(h, cap(q, v(s * .045f, .062f, .163f), v(s * .092f, .058f, .15f), .009f), hair * .8f, .004f);
     }
     add(h, ell(q - v(0, -.035f, .172f), v(.018f, .015f, .016f)), skin * v(1.05f, .9f, .85f), .012f);
@@ -234,19 +259,23 @@ static float flame(V p, V a, V dir, float L, float r) { return cap(p, a, a + dir
 // Zellen siehe Art.FIG_*
 static H scene(int id, V p) {
     H h;
+    if (id >= 100 && id < 124) { person(h, p, WHO[(id - 100) / 4]); return h; }
+    if (id >= 124 && id < 142) { person(h, p, WHO[8 + (id - 124) / 6 * 2]); return h; }
+    if (id >= 142 && id < 150) { person(h, p, WHO[6 + (id - 142) / 4]); return h; }
+    if (id >= 150) id = id < 154 ? 14 : 22;
     const V cream = hex(0xF7EFE2), glass = hex(0x4F86A8), dark = hex(0x4B525E), gold = hex(0xF2B33C), red = hex(0xDC5140), white = hex(0xF3F3F0), grey = hex(0xA9B2BE);
-    if (id < 6) { canopy(h, (p - v(0, .2f, 0)) * (1 / .86f), CAN[id]); h.d *= .86f; V q = rz(p - v(0, -1.0f, 0), id % 2 ? .07f : -.06f) * (1 / .98f); H b; person(b, q, WHO[id]); if (b.d * .98f < h.d) { h = b; h.d *= .98f; } return h; }
+    if (id < 6) { canopy(h, (p - v(0, .2f, 0)) * (1 / .86f), CAN[id]); h.d *= .86f; return h; }
     if (id < 14) { person(h, (p - v(0, -.93f, 0)) * (1 / 1.82f), WHO[id]); h.d *= 1.82f; return h; }
     switch (id) {
     case 14: { // Hund
         V fur = hex(0xC98A4A), w = hex(0xF7EFE2);
         add(h, cap(p, v(-.35f, -.2f, 0), v(.25f, -.16f, 0), .25f, .27f), fur);
-        for (int x = -1; x <= 1; x += 2) for (int z = -1; z <= 1; z += 2) { add(h, cap(p, v(x * .33f - .05f, -.3f, z * .14f), v(x * .36f - .05f + z * .05f, -.75f, z * .14f), .1f, .085f), fur, .05f); add(h, ell(p - v(x * .36f - .02f + z * .05f, -.79f, z * .14f), v(.12f, .075f, .1f)), w, .02f); }
+        for (int x = -1; x <= 1; x += 2) for (int z = -1; z <= 1; z += 2) { float a = PH + (x * z > 0 ? 0 : 3.14159f), gx = ANIM ? .17f * sinf(a) : z * .05f, gy = ANIM ? .1f * max(0.f, cosf(a)) : 0; add(h, cap(p, v(x * .33f - .05f, -.3f, z * .14f), v(x * .36f - .05f + gx, -.75f + gy, z * .14f), .1f, .085f), fur, .05f); add(h, ell(p - v(x * .36f - .02f + gx, -.79f + gy, z * .14f), v(.12f, .075f, .1f)), w, .02f); }
         V q = p - v(.48f, .28f, .05f); add(h, ell(q, v(.32f, .3f, .3f)), fur, .08f);
         add(h, ell(q - v(.26f, -.09f, .06f), v(.18f, .13f, .16f)), w, .05f); add(h, ell(q - v(.42f, -.03f, .08f), v(.06f, .05f, .06f)), hex(0x2A1B18), 0, .7f);
         add(h, ell(q - v(.17f, .07f, .24f), v(.04f, .055f, .035f)), hex(0x2A1B18), 0, .8f);
         add(h, ell(rz(q - v(-.16f, .06f, .24f), .3f), v(.1f, .22f, .06f)), fur * .65f, .02f);
-        add(h, cap(p, v(-.55f, -.1f, 0), v(-.78f, .25f, 0), .08f, .05f), fur, .04f); add(h, max(fabsf(len(p - v(.3f, .03f, 0)) - .27f) - .02f, fabsf((p.y - .0f) + (p.x - .3f) * .9f) - .05f), red);
+        add(h, cap(p, v(-.55f, -.1f, 0), v(-.78f, .25f, ANIM ? .2f * sinf(PH) : 0), .08f, .05f), fur, .04f); add(h, max(fabsf(len(p - v(.3f, .03f, 0)) - .27f) - .02f, fabsf((p.y - .0f) + (p.x - .3f) * .9f) - .05f), red);
         break; }
     case 15: balloon(h, p, 0xF08A4A, 0xF9D27A, 0xDF5A4A, 1); break;
     case 16: balloon(h, p, 0x3F8FC8, 0xFFF3DC, 0xF2B33C, 0); break;
@@ -292,7 +321,7 @@ static H scene(int id, V p) {
     case 22: { // Moewe
         V q = p; add(h, cap(q, v(-.35f, 0, 0), v(.3f, .05f, 0), .11f, .13f), white); add(h, len(q - v(.48f, .13f, 0)) - .13f, white, .08f); add(h, cap(q, v(.58f, .12f, 0), v(.74f, .08f, 0), .04f, .012f), gold);
         add(h, len(q - v(.54f, .17f, .1f)) - .022f, hex(0x2A1B18), 0, .8f);
-        for (int s = -1; s <= 1; s += 2) { H w; V a = v(.05f, .06f, s * .08f), b = v(-.05f, .42f, s * .5f), c = v(-.32f, .33f, s * .95f); float t = cl((fabsf(p.z) - .5f) / .4f); add(w, ell(p - mix(a, b, .5f), v(.2f, .2f, .3f)), white); (void)t;
+        for (int s = -1; s <= 1; s += 2) { H w; float fl = ANIM ? sinf(PH) : 1, f2 = ANIM ? sinf(PH - .8f) : .2f; V a = v(.05f, .06f, s * .08f), b = v(-.05f, .1f + .3f * fl, s * .5f), c = v(-.3f, .1f + .3f * fl + .28f * f2, s * .93f); float t = cl((fabsf(p.z) - .5f) / .4f); add(w, ell(p - mix(a, b, .5f), v(.2f, .2f, .3f)), white); (void)t;
             add(h, cap(p, a, b, .09f, .075f), white, .05f); add(h, cap(p, b, c, .075f, .02f), mix(white, dark, ss(.7f, .85f, fabsf(p.z))), .04f); }
         add(h, ell(q - v(-.5f, .0f, 0), v(.17f, .025f, .1f)), white, .04f);
         break; }
@@ -362,6 +391,35 @@ static H scene(int id, V p) {
         for (int s = -1; s <= 1; s += 2) for (int j = -1; j <= 1; j += 2) { V q = rx(p - v(s * .68f, .5f + j * .24f, 0), .3f); float gy = fabsf(fmodf(q.y + 2.f, .08f) - .04f); V c = mix(hex(0x2F5FA8), hex(0x6AA6E6), cl(.5f + q.y * 2)); if (gy > .035f || fabsf(q.x) < .008f) c = hex(0xE8D9A8); add(h, box(q, v(.15f, .19f, .012f), .01f), c, 0, .8f); }
         windows(h, p, -.34f, .34f, 5, .02f, .03f, hex(0xFFE3A0));
         break; }
+    // 45..51 Sonnensystem: Mars, Jupiter, Saturn, Uranus, Neptun, Pluto, Mond steht bei 33
+    case 45: { // Mars
+        V q = p * (1 / .86f); float n = fbm(q * 2.4f + v(3, 8, 1)), m = fbm(q * 6 + v(1, 2, 7));
+        V c = mix(hex(0xD9673A), hex(0xF0A468), ss(.35f, .62f, n)); c = mix(c, hex(0x9A4630), ss(.54f, .64f, fbm(q * 1.9f + v(7, 1, 4))) * .75f); c = c * (.88f + .24f * m);
+        c = mix(c, v(.95f, .93f, .9f), ss(.83f, .88f, q.y + .07f * m)); c = mix(c, v(.95f, .93f, .9f), ss(.9f, .94f, -q.y + .06f * m));
+        float can = fabsf(q.y + .12f + .07f * sinf(q.x * 5 + 1)) - .012f - .02f * noise(q * 9); c = mix(c, hex(0x7E3424), ss(.02f, 0, can) * ss(.62f, .4f, fabsf(q.x - .2f)));
+        float d = len(p) - .86f;
+        static const float K[6][4] = {{-.2f, .45f, .8f, .1f}, {.62f, .35f, .65f, .12f}, {.1f, -.5f, .8f, .13f}, {-.45f, -.15f, .8f, .08f}, {.7f, -.25f, .6f, .07f}, {-.3f, .15f, .9f, .05f}};
+        for (auto& k : K) { V a = norm(v(k[0], k[1], k[2])) * .89f; float w = len(p - a) - k[3], t = .035f, b = cl(.5f - .5f * (d + w) / t); d = d + (-w - d) * b + t * b * (1 - b); c = mix(c, hex(0xA94F34), ss(.025f, -.03f, w) * .6f); }
+        add(h, d * .85f, c, 0, .05f); break; }
+    case 46: { // Jupiter mit Rotem Fleck
+        V q = rz(p * (1 / .87f), -.1f); V sp = norm(v(.5f, -.33f, .8f)); float ds = hypotf((q.x - sp.x) * 1.0f, (q.y - sp.y) * 1.75f);
+        float swirl = .05f * sinf(q.x * 9 + q.y * 14) * (1 - ss(.1f, .6f, ds)) + .07f * (fbm(v(q.x * 2.5f, q.y * 9, q.z * 2.5f)) - .5f); float y = q.y + swirl;
+        float b = sinf(y * 21) * .5f + .5f; V c = mix(hex(0xF7E2C0), hex(0xD08A58), ss(.35f, .75f, b) * .9f); c = mix(c, hex(0xB0603C), ss(.07f, .02f, fabsf(y - .2f)) * .8f); c = mix(c, hex(0xFFF3DE), ss(.07f, .02f, fabsf(y + .02f)) * .7f); c = mix(c, hex(0xA9785C), ss(.66f, .95f, fabsf(y)) * .6f);
+        c = mix(c, hex(0xFFEBD0), ss(.31f, .25f, ds) * .9f); c = mix(c, hex(0xD0482E), ss(.235f, .19f, ds)); c = mix(c, hex(0xE97A52), ss(.14f, .06f, ds) * .8f);
+        add(h, len(p) - .87f, c, 0, .12f); break; }
+    case 47: { // Saturn
+        V q = rz(p, -.3f) * (1 / .5f); float y = q.y + .05f * (fbm(v(q.x * 2, q.y * 8, q.z * 2)) - .5f); V c = mix(hex(0xF8E2AE), hex(0xDDAE6A), ss(.3f, .8f, .5f + .5f * sinf(y * 16))); c = mix(c, hex(0xC08A50), ss(.7f, .95f, fabsf(y)) * .6f); add(h, len(p) - .5f, c, 0, .12f);
+        V t = rx(rz(p, -.3f), .42f); float R = hypotf(t.x, t.z); float g = noise(v(R * 46, 1, 1)); V k = mix(hex(0xFFF0CC), hex(0xBE9462), g); if (R < .68f) k = k * .62f;
+        add(h, max(fabsf(t.y) - .007f, fabsf(R - .79f) - .18f) * .8f, k); if (fabsf(R - .855f) < .014f) h.d = max(h.d, .004f); break; }
+    case 48: { // Uranus, Ringe fast senkrecht
+        V q = p * (1 / .7f); V c = mix(hex(0x8FDDE2), hex(0xC6F3EE), ss(-.6f, .8f, q.x + .12f * fbm(q * 3))); c = c * (.96f + .08f * sinf(q.x * 12)); add(h, len(p) - .7f, c, 0, .22f);
+        V t = rx(rz(p, 1.28f), -.06f); float R = hypotf(t.x, t.z); add(h, max(fabsf(t.y) - .005f, min(fabsf(R - .93f) - .014f, fabsf(R - .86f) - .006f)) * .8f, hex(0xE6F6FA)); break; }
+    case 49: { // Neptun
+        V q = rz(p * (1 / .86f), .2f); float y = q.y + .12f * (fbm(v(q.x * 2, q.y * 6, q.z * 2)) - .5f); V c = mix(hex(0x2E5FD0), hex(0x4F96F0), .5f + .5f * sinf(y * 9 + .6f)); c = mix(c, hex(0x1F3F9E), ss(.22f, .12f, hypotf(q.x - .12f, (q.y + .28f) * 1.9f)) * .85f);
+        c = mix(c, v(.95f, .98f, 1), ss(.6f, .74f, fbm(v(q.x * 2.2f + 4, q.y * 13, q.z * 2.2f))) * .8f); add(h, len(p) - .86f, c, 0, .22f); break; }
+    case 50: { // Pluto mit hellem Herz
+        V q = p * (1 / .7f); float n = fbm(q * 3.2f + v(2, 6, 3)); V c = mix(hex(0xC9A284), hex(0x8A6450), ss(.42f, .62f, n));
+        float hx = (q.x - .34f) / .42f, hy = (q.y + .12f) / .42f; float a = hx * hx + hy * hy - .62f; float heart = a * a * a - hx * hx * hy * hy * hy; if (q.z > 0) c = mix(c, hex(0xFBEEDD), ss(.03f, -.03f, heart)); c = c * (.9f + .2f * fbm(q * 8)); add(h, len(p) - .7f, c, 0, .08f); break; }
     case 31: { // Ringplanet
         V n = rx(rz(p, -.35f), -.0f); float b = sinf(n.y * 15 + fbm(n * 4) * 2.2f); V c = mix(hex(0xF0A04A), hex(0xFFD79A), .5f + .5f * b); c = mix(c, hex(0xD9693A), ss(.5f, 1, sinf(n.y * 6 + 1)) * .6f);
         add(h, len(p) - .52f, c, 0, .15f);
@@ -411,6 +469,8 @@ static float cloudD(int id, V p) {
 // Ansicht je Zelle: Drehung, Neigung, Ausschnitt
 static void viewOf(int id, float& yaw, float& pitch, float& zoom, V& c) {
     yaw = .35f; pitch = .16f; zoom = 1.02f; c = v(0, 0, 0);
+    if (id >= 100 && id < 150) { zoom = .6f; c = v(0, .5f, 0); bool o = (id - 100) / 4 % 2; if (id < 124) { yaw = o ? -.4f : .4f; pitch = -.02f; } else if (id < 142) { yaw = -1.05f; pitch = .1f; } else { yaw = id < 146 ? -.3f : .35f; pitch = .1f; } return; }
+    if (id >= 150) id = id < 154 ? 14 : 22;
     if (id < 6) { yaw = id % 2 ? -.4f : .4f; pitch = -.02f; zoom = 1.02f; c = v(0, -.04f, 0); }
     else if (id < 8) { yaw = id == 6 ? -.3f : .35f; pitch = .12f; zoom = 1.0f; }
     else if (id < 14) { yaw = -1.05f; pitch = .12f; }
@@ -436,6 +496,14 @@ static V earth(V p, float& gl) {
 
 int main(int n, char** a) {
     int id = atoi(a[1]), N = atoi(a[2]), S = 3;
+    // 100..123 Springer (6 x 4), 124..141 Passanten (3 x 6), 142..149 Arbeiter (2 x 4, viertes Bild blinzelt), 150..153 Hund, 154..157 Moewe
+    if (id >= 100) {
+        ANIM = true;
+        if (id < 124) PH = (id % 4) * 1.5708f;
+        else if (id < 142) PH = ((id - 124) % 6) * 1.0472f;
+        else if (id < 150) { int f = (id - 142) % 4; PH = f == 0 ? -1.5708f : f == 2 ? 1.5708f : 0; BLINK = f == 3; }
+        else PH = ((id - 150) % 4) * 1.5708f;
+    }
     vector<unsigned char> out(N * N * 4);
     float yaw, pitch, zoom; V ctr; viewOf(id, yaw, pitch, zoom, ctr);
     auto toObj = [&](V p) { return ry(rx(p, pitch), yaw); }; // Kamera -> Objekt
@@ -476,6 +544,10 @@ int main(int n, char** a) {
             // Kometenschweif und Atmosphaere
             if (id == 36 && !hit) { float px = u - .6f, py = w + .35f; float al2 = (-px * .86f + py * .5f), ac = fabsf(px * .5f + py * .86f); float g = al2 > 0 ? expf(-ac * ac / (.012f + al2 * .02f)) * cl(1 - al2 / 1.45f) * .85f : 0; g = max(g, expf(-(px * px + py * py) * 16) * .9f); col = mix(v(.35f, .7f, 1), v(.95f, 1, 1), g); A = g; }
             if (id == 44) { float r = hypotf(u, w); if (!hit) { A = expf(-(r - .9f) * 26) * .8f * ss(1.f, .95f, r); col = v(.45f, .75f, 1); } else col = mix(col, v(.5f, .8f, 1), ss(.72f, .9f, r) * .6f); }
+            if (id >= 45 && id <= 50 && !hit) {
+                static const float R[6] = {.86f, .87f, .5f, .7f, .86f, .7f}; static const V G[6] = {{1, .5f, .3f}, {1, .8f, .55f}, {1, .85f, .5f}, {.6f, .95f, 1}, {.35f, .6f, 1}, {.9f, .8f, .75f}};
+                float q = hypotf(u, w) - R[id - 45]; if (q > 0) { A = expf(-q * 24) * .5f * ss(1.f, .96f, hypotf(u, w)); col = G[id - 45]; }
+            }
             if ((id == 31 || id == 32) && !hit) { float r = hypotf(u, w) - (id == 31 ? .52f : .86f); if (r > 0) { A = expf(-r * 22) * .55f; col = id == 31 ? v(1, .75f, .4f) : v(.65f, .7f, 1); } }
             sum = sum + col * A; al += A;
         }

@@ -6,7 +6,9 @@
 - Hochhäuser mit Gesimsen, Dachgärten, Wassertanks und Antennen, dahinter Hügel und Berge
 - Ab etwa 12 Stockwerken Heißluftballons, dann Hubschrauber, Luftschiffe und Flugzeuge
 - Über der Wolkendecke beginnt der Weltraum: die Erde, Satelliten, Raumstation, Raumfähre und Astronauten
-- Ab etwa 125 Stockwerken UFOs, Asteroiden, Kometen und ferne Planeten vor bunten Nebeln
+- Danach geht die Reise durchs Sonnensystem: Mond, Mars, Asteroidengürtel, Jupiter, Saturn, Uranus, Neptun und Pluto, ab etwa 300 Stockwerken die Milchstraße
+- Ruhiger Himmel: höchstens ein Flieger gleichzeitig, mit Pausen dazwischen
+- Figuren laufen, winken und blinzeln, pendeln am Fallschirm und jubeln nach der Landung auf dem Dach
 
 ## 1.4 – 17. Dezember 2026
 - Ganz neuer Look: warmer Himmel, weiche Wolken und echte Schatten

@@ -6,7 +6,9 @@
 - Skyscrapers with ledges, roof gardens, water tanks and antennas, with hills and mountains behind them
 - Hot-air balloons from about 12 floors, then helicopters, airships and planes
 - Space begins above the clouds: the Earth, satellites, a space station, a shuttle and astronauts
-- From about 125 floors, UFOs, asteroids, comets and distant planets in front of colourful nebulae
+- Then the journey continues through the solar system: Moon, Mars, asteroid belt, Jupiter, Saturn, Uranus, Neptune and Pluto, and the Milky Way from about 300 floors
+- Calmer sky: at most one flyer at a time, with pauses in between
+- Characters walk, wave and blink, swing from their parachutes and cheer after landing on the roof
 
 ## 1.4 – December 17, 2026
 - All-new look: warm sky, soft clouds and real shadows

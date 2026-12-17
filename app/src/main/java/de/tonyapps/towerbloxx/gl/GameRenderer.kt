@@ -59,6 +59,9 @@ class GameRenderer(
     private var cloudTex = 0
     private var figureTex = 0
     private var earthTex = 0
+    private var movesTex = 0
+    private var planetTex = 0
+    private var galaxyTex = 0
     private var skyline = emptyList<SkyPart>()
     private var wheel = emptyList<SkyPart>()
     private lateinit var wheelStand: Mesh
@@ -107,23 +110,25 @@ class GameRenderer(
 
     private val clouds = ArrayList<Cloud>()
     private val cars = ArrayList<Car>()
-    private val flyers = SkyLife.flyers()
+    private val directors = List(games.size) { SkyDirector(31 + it * 7) }
+    private var current = 0
+    private val skyTime = FloatArray(games.size)
 
     init {
         val rnd = Random(2024)
         var y = 17f
         while (y < 112f) {
             val z = -14f - rnd.nextFloat() * 30f
-            clouds += Cloud((rnd.nextFloat() - 0.5f) * 44f, y, z, 11f + rnd.nextFloat() * 10f, rnd.nextInt(4), 0.15f + rnd.nextFloat() * 0.35f)
+            clouds += Cloud((rnd.nextFloat() - 0.5f) * 44f, y, z, 11f + rnd.nextFloat() * 10f, rnd.nextInt(4), 0.08f + rnd.nextFloat() * 0.18f)
             // Zwischen Stadt und Weltraum liegt eine dichte Wolkendecke
-            y += if (y in 60f..88f) 0.9f + rnd.nextFloat() * 1.2f else 3.6f + rnd.nextFloat() * 6f
+            y += if (y in 60f..88f) 1.5f + rnd.nextFloat() * 1.8f else 4.2f + rnd.nextFloat() * 6f
         }
         clouds.sortBy { it.z }
-        for (j in -3..0) for (dir in listOf(-1f, 1f)) repeat(2) {
-            cars += Car(true, j * 14.4f - 7.2f + 14.4f + dir * 0.8f, dir * (2f + rnd.nextFloat() * 1.2f), it * 58f + rnd.nextFloat() * 40f, rnd.nextInt(CARS.size), rnd.nextFloat() < 0.15f)
+        for (j in -3..0) for (dir in listOf(-1f, 1f)) if (j == 0 || dir > 0) repeat(1) {
+            cars += Car(true, j * 14.4f - 7.2f + 14.4f + dir * 0.8f, dir * (1.5f + rnd.nextFloat() * 0.9f), it * 58f + rnd.nextFloat() * 40f, rnd.nextInt(CARS.size), rnd.nextFloat() < 0.15f)
         }
-        for (i in -2..1) for (dir in listOf(-1f, 1f)) {
-            cars += Car(false, i * 14.4f + 7.2f + dir * 0.8f, -dir * (2f + rnd.nextFloat() * 1.2f), rnd.nextFloat() * 80f, rnd.nextInt(CARS.size), false)
+        for (i in -2..1) for (dir in listOf(-1f, 1f)) if ((i + (if (dir > 0) 1 else 0)) % 2 == 0) {
+            cars += Car(false, i * 14.4f + 7.2f + dir * 0.8f, -dir * (1.5f + rnd.nextFloat() * 0.9f), rnd.nextFloat() * 80f, rnd.nextInt(CARS.size), false)
         }
     }
 
@@ -175,6 +180,9 @@ class GameRenderer(
         cloudTex = Tex.upload(art(R.drawable.puffs))
         figureTex = Tex.upload(art(R.drawable.figures))
         earthTex = Tex.upload(art(R.drawable.earth))
+        movesTex = Tex.upload(art(R.drawable.moves))
+        planetTex = Tex.upload(art(R.drawable.planets))
+        galaxyTex = Tex.upload(art(R.drawable.galaxy))
         spriteTex = Tex.upload(Art.sprites())
 
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -395,6 +403,7 @@ class GameRenderer(
         val wantCombo = if (g.combo >= 2) min(1f, 0.4f + g.combo * 0.1f) else 0f
         comboCam[index] += (wantCombo - comboCam[index]) * min(1f, step * 1.8f)
         val ck = comboCam[index]
+        current = index
         // Waehrend einer Kombo faehrt die Kamera naeher heran und etwas herum
         val dist = max(11f, 2.35f / (halfTan * aspect)) - ck * 0.7f
         val shakeX = if (g.shake > 0f) sin(g.time * 70f) * g.shake * 0.4f else 0f
@@ -434,10 +443,11 @@ class GameRenderer(
         sun[0] = 0.66f - (ang - 0.34f) * 1.6f
         sun[1] = 0.46f + 0.1f * sin(g.camY * 0.02f)
         // Unten verdeckt die Skyline die Sonne, der Reflex kommt erst mit der Hoehe
-        val sunTarget = if (night) 0f else sunVisible(g) * (1f - 0.5f * spaceK) * smooth((g.camY - 18f) / 30f)
+        val sunTarget = if (night) 0f else sunVisible(g) * (1f - 0.5f * spaceK) * smooth((g.camY - 18f) / 30f) * (1f - smooth((g.camY - 130f) / 90f))
         flares[index] += (sunTarget - flares[index]) * min(1f, step * 6f)
         flare = flares[index]
-        if (!night) drawSun(aspect)
+        if (!night) drawSun(aspect, 1f - smooth((g.camY - 130f) / 170f))
+        if (spaceK > 0.9f) drawGalaxy(g, aspect)
         if (g.camY > 78f) drawEarth(g, aspect)
 
         // Sonnenstand: schraeg von links vorn. Zuerst das Tiefenbild fuer die Schatten
@@ -739,16 +749,15 @@ class GameRenderer(
                 cloudSprite(c.cell, x + c.z * 0.354f + g.camX * 0.4f, c.y, c.z, c.size, cloudAlpha)
             }
         }
+        directors[current].update(g.time - skyTime[current], g.floors.size, g.camY, eye[2], slope)
+        skyTime[current] = g.time
+        drawPlanets(g, slope)
         cloudLayer(-100f, -26f)
         drawFlyers(g, slope, -100f, -18f)
         cloudLayer(-26f, 0f)
         drawFlyers(g, slope, -18f, 0f)
-        bind(figureTex)
         if (g.camY < 24f) drawPeople(g)
-        for (p in g.paras) {
-            val sway = sin(g.time * 2.4f + p.z * 3f) * 0.13f
-            fig(Fig.PARA + p.variant, p.x, p.y + 0.25f, p.z, 1.6f, 1.6f, sway, 1f)
-        }
+        drawJumpers(g)
         // Wolken ganz vorn rahmen das Bild unten ein
         if (!night && slope < 0.35f) {
             bind(cloudTex)
@@ -788,39 +797,107 @@ class GameRenderer(
     private fun drawPeople(g: Game) {
         val t = g.time
         val c = if (night) 0.62f else 1f
-        fun stand(cell: Int, x: Float, z: Float, size: Float, flip: Boolean = false, hop: Float = 0f) =
-            fig(cell, x, 0.12f + size * 0.47f + hop, z, if (flip) -size else size, size, 0f, 1f, c, c, if (night) 0.85f else 1f)
-        for (k in 0 until 8) {
+        val blue = if (night) 0.85f else 1f
+        bind(movesTex)
+        for (k in 0 until 5) {
             val dir = if (k % 2 == 0) 1f else -1f
-            val speed = 0.5f + (k % 3) * 0.12f
-            val x = (((t * speed + k * 5.3f) % 22f) - 11f) * dir
+            val speed = 0.42f + (k % 3) * 0.07f
+            val way = t * speed + k * 6.1f
+            val x = ((way % 22f) - 11f) * dir
             val z = when (k % 4) { 0 -> -5f; 1 -> -9.2f; 2 -> 5f; else -> -9.5f }
             // Strassen werden nicht zu Fuss ueberquert: am Rand umblenden
             val a = ((5.6f - abs(x)) / 0.8f).coerceIn(0f, 1f)
             if (a <= 0f) continue
-            val step = ((t * 3.6f + k).toInt() and 1)
-            val size = 0.82f
-            fig(Fig.WALKER + (k % 3) * 2 + step, x, 0.1f + size * 0.47f + 0.02f * abs(sin(t * 11f + k)), z, size * dir, size, 0f, a, c, c, if (night) 0.85f else 1f)
-            if (k == 2 || k == 4) fig(Fig.DOG, x + dir * 0.62f, 0.1f + 0.17f + 0.02f * abs(sin(t * 13f)), z, 0.4f * dir, 0.4f, 0f, a, c, c, c)
+            // Das Bild folgt der zurueckgelegten Strecke, so rutschen die Fuesse nicht
+            val cycle = way / 0.56f
+            val step = ((cycle % 1f) * 6f).toInt().coerceIn(0, 5)
+            val size = 0.88f
+            val bounce = 0.018f * abs(cos(cycle * 2f * PI.toFloat()))
+            move(Fig.WALKER + (k % 3) * 6 + step, x, 0.1f + size * 0.417f + bounce, z, size * dir, size, 0f, a, c, c, blue)
+            if (k == 2 || k == 1) {
+                val trot = ((way / 0.22f % 1f) * 4f).toInt().coerceIn(0, 3)
+                move(Fig.DOG + trot, x + dir * 0.6f, 0.265f, z, 0.4f * dir, 0.4f, 0f, a, c, c, blue)
+            }
         }
-        stand(Fig.WORKER, -2.4f, 3.1f, 1f, hop = 0.02f * abs(sin(t * 3f)))
-        stand(Fig.WORKER + 1, 2.6f, 2.8f, 1f, flip = true)
-        stand(Fig.CONE, -1.35f, 3.5f, 0.42f)
-        stand(Fig.CONE, 1.4f, 3.6f, 0.42f)
+        for (k in 0..1) {
+            // Hin und her ueber drei Bilder, dazwischen ein Blinzeln
+            val beat = ((t * (if (k == 0) 5.5f else 3.2f)).toInt() % 4).let { if (it == 3) 1 else it }
+            val frame = if ((t + k * 1.3f) % 3.6f < 0.13f) 3 else beat
+            val breathe = 1f + 0.012f * sin(t * 2.4f + k)
+            val h = 1.06f * breathe
+            move(Fig.WORKER + k * 4 + frame, if (k == 0) -2.4f else 2.6f, 0.14f + h * 0.417f, if (k == 0) 3.1f else 2.8f, if (k == 0) 1.06f else -1.06f, h, 0f, 1f, c, c, blue)
+        }
+        bind(figureTex)
+        fig(Fig.CONE, -1.35f, 0.32f, 3.5f, 0.42f, 0.42f, 0f, 1f, c, c, blue)
+        fig(Fig.CONE, 1.4f, 0.32f, 3.6f, 0.42f, 0.42f, 0f, 1f, c, c, blue)
     }
 
-    /** Ballons, Flugzeuge, Satelliten, UFOs: je nach Hoehe, siehe SkyLife. */
+    /**
+     * Neue Einwohner: Schirm und Figur pendeln um den Schirmscheitel, die Figur schwingt leicht nach.
+     * Nach der Landung faellt der Schirm zusammen, die Figur huepft vor Freude und geht ins Haus.
+     */
+    private fun drawJumpers(g: Game) {
+        val full = 1.6f
+        val person = 0.92f
+        for (p in g.paras) {
+            val px = p.x
+            val py = p.y + 0.25f
+            val frame = ((g.time * 4.5f + p.phase * 3f).toInt() % 4)
+            if (p.landed < 0f) {
+                val swing = sin(g.time * 1.9f + p.phase) * 0.17f
+                val lag = sin(g.time * 1.9f + p.phase - 0.55f) * 0.24f
+                val top = py + 0.62f
+                val breathe = 1f + 0.025f * sin(g.time * 3.1f + p.phase)
+                bind(figureTex)
+                fig(Fig.CANOPY + p.variant, px + 0.62f * sin(swing), top - 0.62f * cos(swing), p.z, full * breathe, full * (2f - breathe), swing, 1f)
+                bind(movesTex)
+                move(Fig.JUMPER + p.variant * 4 + frame, px + 1.02f * sin(swing) + 0.06f * sin(lag), top - 1.02f * cos(swing), p.z + 0.01f, person, person, lag, 1f)
+            } else {
+                val t = p.landed
+                val feet = py - 0.4f - person * 0.417f
+                val fold = (t / 0.55f).coerceIn(0f, 1f)
+                if (fold < 1f) {
+                    bind(figureTex)
+                    fig(Fig.CANOPY + p.variant, px + fold * 0.55f, py - fold * 0.75f, p.z - 0.02f, full * (1f + fold * 0.15f), full * (1f - 0.75f * fold), -fold * 0.5f, 1f - fold * fold)
+                }
+                // In die Knie beim Aufsetzen, dann zwei Freudenspruenge
+                val squash = if (t < 0.18f) 1f - 0.22f * sin(t / 0.18f * PI.toFloat()) else 1f
+                val hop = if (t > 0.18f) abs(sin((t - 0.18f) / 0.4f * PI.toFloat())) else 0f
+                val leave = smooth((t - (Game.PARA_CHEER - 0.25f)) / 0.25f)
+                val h = person * squash * (1f + 0.07f * hop) * (1f - leave)
+                val w = person * (2f - squash) * (1f - 0.05f * hop) * (1f - leave)
+                bind(movesTex)
+                move(Fig.JUMPER + p.variant * 4 + (if (hop > 0.5f) 1 else 0), px, feet + 0.24f * hop * (1f - leave) + h * 0.417f, p.z, w, h, 0f, 1f)
+            }
+        }
+    }
+
+    /** Mond und Planeten ziehen nacheinander langsam vorbei, immer neben dem Turm. */
+    private fun drawPlanets(g: Game, slope: Float) {
+        if (spaceK < 0.5f) return
+        val z = -62f
+        val depth = eye[2] - z
+        val half = depth * min(slope, 0.5f)
+        for (p in SkyLife.PLANETS) {
+            val rel = (p.floor - g.camY) / 15f
+            if (abs(rel) > 2.1f) continue
+            val size = p.size * if (slope > 0.35f) 0.85f else 1f
+            val x = p.side * half * 0.5f + z * 0.354f + g.camX * 0.6f
+            val y = g.camY + 2.6f - depth * 0.2f + depth * 0.466f * (0.18f + rel * 0.72f)
+            if (p.cell < 0) { bind(figureTex); fig(Fig.MOON, x, y, z, size, size, 0f, spaceK) }
+            else { bind(planetTex); rect(Fig.planet(p.cell), x, y, z, size, size, sin(g.time * 0.05f) * 0.06f, spaceK, 1f, 1f, 1f) }
+        }
+    }
+
+    /** Was die Himmelsregie gerade auftreten laesst, siehe SkyDirector. */
     private fun drawFlyers(g: Game, slope: Float, z0: Float, z1: Float) {
-        for (f in flyers) {
+        for (f in directors[current].crafts()) {
             if (f.z < z0 || f.z >= z1) continue
-            val y = SkyLife.y(f, g.time)
-            val reach = 7f + (eye[2] - f.z) * 0.47f + f.size
-            val mid = g.camY + 2.6f - (eye[2] - f.z) * 0.2f
-            if (abs(y - mid) > reach) continue
-            val a = if (f.space) smooth((spaceK - 0.45f) / 0.35f) else 1f - smooth((spaceK - 0.55f) / 0.35f)
+            val a = SkyDirector.fade(f) * if (f.space) smooth((spaceK - 0.45f) / 0.35f) else 1f - smooth((spaceK - 0.55f) / 0.35f)
             if (a <= 0f) continue
-            val x = SkyLife.x(f, g.time, (eye[2] - f.z) * max(slope, 0.2f)) + f.z * 0.354f + g.camX * 0.6f
-            val right = f.speed >= 0f
+            val y = SkyDirector.lift(f, g.time)
+            val x = f.x + f.z * 0.354f + g.camX * 0.6f
+            val right = f.vx >= 0f
             // Nachts liegen Ballons und Flugzeuge im Dunkeln
             val c = if (night && !f.space) 0.6f else 1f
             val blue = if (night && !f.space) 0.82f else 1f
@@ -836,21 +913,29 @@ class GameRenderer(
                     val l = f.size * 2.6f
                     spr(Art.SPRITE_GLOW, x - (if (right) 1f else -1f) * (f.size * 0.42f + l * 0.4f), y, f.z, l, f.size * 0.13f, 0f, 0.65f * a)
                 }
-                bind(figureTex)
+            }
+            if (f.cell == Fig.GULL) {
+                // Ein paar Fluegelschlaege, dann Gleiten
+                val flap = if (sin(g.time * 0.9f + f.phase) > -0.1f) ((g.time * 9f).toInt() % 4) else 2
+                bind(movesTex)
+                move(Fig.WINGS + flap, x, y, f.z, if (right) f.size else -f.size, f.size, sin(g.time * 1.4f + f.phase) * 0.08f, a, c, c, blue)
+                continue
             }
             bind(figureTex)
             val tilt = when {
                 f.turn != 0f -> g.time * f.turn + f.phase
                 isUfo -> sin(g.time * 1.3f + f.phase) * 0.14f
                 f.cell in Fig.BALLOON..Fig.BALLOON + 2 || f.cell == Fig.KITE || f.cell == Fig.WEATHER -> sin(g.time * 0.8f + f.phase) * 0.05f
-                f.cell == Fig.GULL -> sin(g.time * 2f + f.phase) * 0.12f
                 else -> 0f
             }
             // Symmetrisches wird nicht gespiegelt, sonst springt die Beleuchtung
-            val flip = !right && f.cell in listOf(Fig.AIRLINER, Fig.BIPLANE, Fig.HELICOPTER, Fig.BLIMP, Fig.GULL, Fig.SHUTTLE, Fig.JET)
+            val flip = !right && f.cell in FLIPPED
             fig(f.cell, x, y, f.z, if (flip) -f.size else f.size, f.size, tilt, a, c, c, blue)
         }
     }
+
+    private fun move(cell: Int, x: Float, y: Float, z: Float, w: Float, h: Float, rot: Float, a: Float, r: Float = 1f, g: Float = 1f, b: Float = 1f) =
+        rect(Fig.move(cell), x, y, z, w, h, rot, a, r, g, b)
 
     private fun fig(cell: Int, x: Float, y: Float, z: Float, w: Float, h: Float, rot: Float, a: Float, r: Float = 1f, g: Float = 1f, b: Float = 1f) =
         rect(Fig.uv(cell), x, y, z, w, h, rot, a, r, g, b)
@@ -858,14 +943,32 @@ class GameRenderer(
     /** Die Erde steigt hinter der Wolkendecke auf und wird mit der Hoehe kleiner. */
     private fun drawEarth(g: Game, aspect: Float) {
         val a = smooth((g.camY - 80f) / 18f)
-        val k = smooth((g.camY - 90f) / 190f)
+        // Auf der Reise nach draussen schrumpft die Erde zum Punkt
+        val k = smooth((g.camY - 92f) / 68f)
+        val out = 1f - smooth((g.camY - 158f) / 14f)
+        if (out <= 0f) return
         beginScreen(aspect)
         GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         bind(earthTex)
-        val size = (5.2f + (1.15f - 5.2f) * k) * if (aspect > 0.8f) 0.6f else 1f
-        val top = -0.42f + 0.2f * k
+        val size = (5.2f + (0.42f - 5.2f) * k) * if (aspect > 0.8f) 0.6f else 1f
+        val top = -0.42f + 0.22f * k
         val uv = floatArrayOf(0f, 0f, 1f, 1f)
-        rect(uv, -0.1f - 0.42f * k, top - size * 0.45f * aspect, 0f, size, size, g.time * 0.004f, a, 1f, 1f, 1f)
+        rect(uv, -0.1f - 0.6f * k, top - size * 0.45f * aspect, 0f, size, size, g.time * 0.004f, a * out, 1f, 1f, 1f)
+        endScreen()
+    }
+
+    /** Die Milchstrasse: schraeg gesehene Spirale, die sich langsam dreht. */
+    private fun drawGalaxy(g: Game, aspect: Float) {
+        val a = smooth((g.camY - SkyLife.GALAXY + 12f) / 26f)
+        if (a <= 0f) return
+        beginScreen(aspect)
+        bind(galaxyTex)
+        // Gekippte Achsen: erst dreht sich die Scheibe, dann wird sie gestaucht und geneigt
+        val tilt = 0.42f
+        GLES30.glUniform3f(sprite.u("uRight"), cos(tilt), sin(tilt) * aspect, 0f)
+        GLES30.glUniform3f(sprite.u("uUp"), -sin(tilt), cos(tilt) * aspect, 0f)
+        val size = (3.1f - 0.5f * smooth((g.camY - SkyLife.GALAXY) / 120f)) * if (aspect > 0.8f) 0.75f else 1f
+        rect(floatArrayOf(0f, 0f, 1f, 1f), 0.05f, 0.2f, 0f, size, size * 0.6f, g.time * 0.018f, a, 1.1f, 1.05f, 1.1f)
         endScreen()
     }
 
@@ -915,10 +1018,13 @@ class GameRenderer(
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     }
 
-    private fun drawSun(aspect: Float) {
+    /** [near] 1 = wie von der Erde aus; weiter draussen wird sie zum Stern unter vielen. */
+    private fun drawSun(aspect: Float, near: Float) {
+        val s = 0.12f + 0.88f * near
+        val a = 0.25f + 0.75f * near
         beginScreen(aspect)
-        spr(Art.SPRITE_GLOW, sun[0], sun[1], 0f, 1.5f, 1.5f, 0f, 0.35f, 1f, 0.9f, 0.6f)
-        spr(Art.SPRITE_GLOW, sun[0], sun[1], 0f, 0.6f, 0.6f, 0f, 0.9f, 1f, 0.95f, 0.75f)
+        spr(Art.SPRITE_GLOW, sun[0], sun[1], 0f, 1.5f * s, 1.5f * s, 0f, 0.35f * a, 1f, 0.9f, 0.6f)
+        spr(Art.SPRITE_GLOW, sun[0], sun[1], 0f, 0.6f * s, 0.6f * s, 0f, 0.9f * a, 1f, 0.95f, 0.75f)
         endScreen()
     }
 
@@ -1046,6 +1152,7 @@ class GameRenderer(
 
     private companion object {
         @Volatile var shadowsOn = true
+        val FLIPPED = setOf(Fig.AIRLINER, Fig.BIPLANE, Fig.HELICOPTER, Fig.BLIMP, Fig.SHUTTLE, Fig.JET)
         val CARS = listOf(
             floatArrayOf(0.92f, 0.36f, 0.3f), floatArrayOf(0.98f, 0.76f, 0.26f), floatArrayOf(0.32f, 0.6f, 0.86f),
             floatArrayOf(0.96f, 0.95f, 0.93f), floatArrayOf(0.36f, 0.68f, 0.58f), floatArrayOf(0.95f, 0.56f, 0.3f),
