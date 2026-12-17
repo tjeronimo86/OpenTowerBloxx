@@ -465,21 +465,59 @@ object Art {
             if (on) c.drawRect(r, glowPaint(r.top, r.bottom, 0xFFFFE3A0.toInt(), 0xFFF2BE6E.toInt())) else c.drawRect(r, vGrad(r.top, r.bottom, g0, g1))
         }
         when (style) {
-            0 -> for (k in 0 until 8) {
-                val x = k * 64f
-                for (row in 0 until 8) lit(RectF(x + 14f, row * 128f + 4f, x + 50f, row * 128f + 122f))
-                c.drawRect(x - 6f, 0f, x + 10f, 1024f, hGrad(x - 6f, x + 10f, light(wall, 0.5f), dark(wall, 0.06f)))
+            0 -> { // Senkrechte Rippen mit schmalen Fenstern
+                for (k in 0 until 8) for (row in 0 until 8) {
+                    val x = k * 64f
+                    lit(RectF(x + 16f, row * 128f + 10f, x + 50f, row * 128f + 108f))
+                    c.drawRect(x + 16f, row * 128f + 108f, x + 50f, row * 128f + 138f, fill(dark(wall, 0.12f)))
+                }
+                for (k in 0..8) {
+                    val x = k * 64f
+                    c.drawRect(x - 8f, 0f, x + 12f, 1024f, hGrad(x - 8f, x + 12f, light(wall, 0.6f), dark(wall, 0.05f)))
+                    c.drawRect(x + 12f, 0f, x + 18f, 1024f, fill(alpha(0xFF3A3A50.toInt(), 0.2f)))
+                }
             }
-            1 -> for (row in 0 until 8) {
+            1 -> for (row in 0 until 8) { // Fensterbaender mit Bruestung
                 val y = row * 128f
-                for (k in 0 until 4) lit(RectF(k * 128f + 2f, y + 24f, k * 128f + 126f, y + 92f))
-                c.drawRect(0f, y + 92f, 512f, y + 104f, vGrad(y + 92f, y + 104f, dark(wall, 0.14f), wall))
+                for (k in 0 until 4) lit(RectF(k * 128f + 5f, y + 18f, k * 128f + 123f, y + 82f))
+                for (k in 0 until 4) c.drawRect(k * 128f + 62f, y + 18f, k * 128f + 67f, y + 82f, fill(light(wall, 0.3f)))
+                c.drawRect(0f, y + 18f, 512f, y + 26f, fill(alpha(0xFF2A2A40.toInt(), 0.25f)))
+                c.drawRect(0f, y + 82f, 512f, y + 96f, vGrad(y + 82f, y + 96f, light(wall, 0.6f), wall))
+                c.drawRect(0f, y + 96f, 512f, y + 110f, vGrad(y + 96f, y + 110f, alpha(0xFF3A3A50.toInt(), 0.22f), alpha(0xFF3A3A50.toInt(), 0f)))
             }
-            else -> for (row in 0 until 8) for (k in 0 until 4) {
-                val w = RectF(k * 128f + 34f, row * 128f + 28f, k * 128f + 94f, row * 128f + 106f)
-                c.drawRect(w.left - 7f, w.top - 7f, w.right + 7f, w.bottom + 9f, fill(light(wall, 0.55f)))
+            2 -> for (row in 0 until 8) for (k in 0 until 4) { // Lochfenster mit Rahmen, Sprossen und Sims
+                val w = RectF(k * 128f + 32f, row * 128f + 24f, k * 128f + 96f, row * 128f + 100f)
+                c.drawRect(w.left - 5f, w.top - 2f, w.right + 14f, w.bottom + 16f, fill(alpha(0xFF3A3A50.toInt(), 0.14f)))
+                c.drawRect(w.left - 9f, w.top - 9f, w.right + 9f, w.bottom + 6f, fill(light(wall, 0.65f)))
                 lit(w)
-                c.drawRect(w.left, w.top, w.right, w.top + 8f, fill(alpha(0xFF3A2A2A.toInt(), 0.2f)))
+                c.drawRect(w.centerX() - 3f, w.top, w.centerX() + 3f, w.bottom, fill(light(wall, 0.5f)))
+                c.drawRect(w.left, w.centerY() - 8f, w.right, w.centerY() - 3f, fill(light(wall, 0.5f)))
+                c.drawRect(w.left, w.top, w.right, w.top + 9f, fill(alpha(0xFF2A2A40.toInt(), 0.25f)))
+                c.drawRect(w.left - 14f, w.bottom + 5f, w.right + 14f, w.bottom + 15f, vGrad(w.bottom + 5f, w.bottom + 15f, light(wall, 0.7f), dark(wall, 0.12f)))
+            }
+            3 -> { // Glasfassade mit Himmelsspiegelung
+                for (row in 0 until 16) for (k in 0 until 8) lit(RectF(k * 64f, row * 64f, k * 64f + 64f, row * 64f + 64f))
+                repeat(9) {
+                    val y = rnd.nextFloat() * 1024f
+                    val p = Path().apply { moveTo(0f, y); lineTo(512f, y - 260f); lineTo(512f, y - 180f); lineTo(0f, y + 90f); close() }
+                    c.drawPath(p, fill(alpha(Color.WHITE, if (night) 0.03f else 0.12f)))
+                }
+                for (k in 0..8) c.drawRect(k * 64f - 2.5f, 0f, k * 64f + 2.5f, 1024f, fill(light(wall, 0.2f)))
+                for (row in 0..16) c.drawRect(0f, row * 64f - 3f, 512f, row * 64f + 3f, fill(light(wall, 0.2f)))
+            }
+            else -> for (row in 0 until 8) for (k in 0 until 4) { // Rundbogenfenster zwischen Pfeilern
+                val x = k * 128f
+                val y = row * 128f
+                val w = RectF(x + 34f, y + 44f, x + 94f, y + 112f)
+                c.drawCircle(x + 64f, y + 44f, 38f, fill(light(wall, 0.6f)))
+                c.drawRect(w.left - 8f, w.top, w.right + 8f, w.bottom + 4f, fill(light(wall, 0.6f)))
+                c.drawCircle(x + 64f, y + 44f, 30f, fill(g0))
+                lit(w)
+                c.drawRect(x + 61f, y + 16f, x + 67f, y + 112f, fill(light(wall, 0.4f)))
+                c.drawRect(w.left, y + 76f, w.right, y + 81f, fill(light(wall, 0.4f)))
+                c.drawRect(x - 9f, y, x + 9f, y + 128f, hGrad(x - 9f, x + 9f, light(wall, 0.55f), dark(wall, 0.1f)))
+                c.drawRect(x + 503f, y, x + 521f, y + 128f, hGrad(x + 503f, x + 521f, light(wall, 0.55f), dark(wall, 0.1f)))
+                c.drawRect(x, y + 116f, x + 128f, y + 126f, vGrad(y + 116f, y + 126f, light(wall, 0.65f), dark(wall, 0.14f)))
             }
         }
         return bmp
@@ -538,24 +576,11 @@ object Art {
     // ------------------------------------------------------------ Sprites
 
     /** 4 x 4 Zellen zu 256 Pixel. */
-    const val SPRITE_PARA = 0 // 0..3
     const val SPRITE_CONFETTI = 4
     const val SPRITE_STAR = 7
     const val SPRITE_PUFF = 8
-    const val SPRITE_TREE = 9
-    const val SPRITE_PINE = 10
-    const val SPRITE_BALLOON = 11
     const val SPRITE_SPARKLE = 12
-    const val SPRITE_BIRD = 13
     const val SPRITE_SHADOW = 14
-    const val SPRITE_PLANET = 15
-    const val SPRITE_ASTEROID = 16
-    const val SPRITE_ASTRONAUT = 17
-    const val SPRITE_FENCE = 18
-    const val SPRITE_WORKER = 19 // 19..20
-    const val SPRITE_CONE = 21
-    const val SPRITE_POLE = 22
-    const val SPRITE_MOON = 23
 
     const val SPRITE_GLOW = 24
     const val SPRITE_RING = 25
@@ -575,32 +600,11 @@ object Art {
     fun sprites(): Bitmap {
         val bmp = Bitmap.createBitmap(1024, 256 * ROWS, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val canopies = listOf(
-            0xFFE84A4A.toInt() to 0xFFFFFFFF.toInt(),
-            0xFF3D8BFF.toInt() to 0xFFFFE14D.toInt(),
-            0xFF4CC46A.toInt() to 0xFFFFFFFF.toInt(),
-            0xFFFF8BC2.toInt() to 0xFF8A5CFF.toInt(),
-        )
-        val shirts = listOf(0xFF2F6FDB.toInt(), 0xFFE8643C.toInt(), 0xFFFFC531.toInt(), 0xFF2EA65A.toInt())
-        for (i in 0..3) cell(c, SPRITE_PARA + i) { parachuter(it, canopies[i].first, canopies[i].second, shirts[i], i) }
         cell(c, SPRITE_CONFETTI) { it.drawRoundRect(RectF(70f, 20f, 186f, 236f), 24f, 24f, fill(Color.WHITE)) }
         cell(c, SPRITE_STAR) { star(it) }
         cell(c, SPRITE_PUFF) { puff(it) }
-        cell(c, SPRITE_TREE) { tree(it) }
-        cell(c, SPRITE_PINE) { pine(it) }
-        cell(c, SPRITE_BALLOON) { balloon(it) }
         cell(c, SPRITE_SPARKLE) { sparkle(it) }
-        cell(c, SPRITE_BIRD) { bird(it) }
         cell(c, SPRITE_SHADOW) { shadow(it) }
-        cell(c, SPRITE_PLANET) { planet(it) }
-        cell(c, SPRITE_ASTEROID) { asteroid(it) }
-        cell(c, SPRITE_ASTRONAUT) { astronaut(it) }
-        cell(c, SPRITE_FENCE) { fence(it) }
-        cell(c, SPRITE_WORKER) { worker(it, 0xFFFF8A1C.toInt(), 0xFF2F6FDB.toInt()) }
-        cell(c, SPRITE_WORKER + 1) { worker(it, 0xFFFFE14D.toInt(), 0xFFE8643C.toInt()) }
-        cell(c, SPRITE_CONE) { cone(it) }
-        cell(c, SPRITE_POLE) { pole(it) }
-        cell(c, SPRITE_MOON) { moon(it) }
         cell(c, SPRITE_GLOW) { glow(it) }
         cell(c, SPRITE_RING) { ring(it) }
         cell(c, SPRITE_DISC) { it.drawCircle(128f, 128f, 90f, fill(alpha(Color.WHITE, 0.5f))) }
@@ -613,101 +617,6 @@ object Art {
         c.clipRect(0, 0, 256, 256)
         draw(c)
         c.restore()
-    }
-
-    private fun parachuter(c: Canvas, a: Int, b: Int, shirt: Int, seed: Int) {
-        val dome = RectF(24f, 18f, 232f, 150f)
-        val domePath = Path().apply {
-            arcTo(dome, 180f, 180f)
-            // Wellenkante unten
-            val n = 6
-            for (k in n downTo 1) {
-                val x0 = 24f + (k) * 208f / n
-                val x1 = 24f + (k - 1) * 208f / n
-                quadTo((x0 + x1) / 2, 100f, x1, 84f)
-            }
-            close()
-        }
-        c.drawPath(domePath, fill(a))
-        c.save()
-        c.clipPath(domePath)
-        for (k in 0 until 6 step 2) {
-            val x0 = 24f + k * 208f / 6
-            val stripe = Path().apply {
-                moveTo(128f, 0f); lineTo(x0, 110f); lineTo(x0 + 208f / 6, 110f); close()
-            }
-            c.drawPath(stripe, fill(b))
-        }
-        c.drawRect(0f, 0f, 256f, 160f, vGrad(10f, 100f, alpha(Color.WHITE, 0.35f), alpha(Color.BLACK, 0.12f)))
-        c.restore()
-        c.drawPath(domePath, soft(5f))
-        // Leinen
-        val cords = stroke(alpha(0xFF3A3A44.toInt(), 0.85f), 2.5f)
-        for (x in listOf(34f, 90f, 166f, 222f)) c.drawLine(x, 86f, 128f, 178f, cords)
-        // Figur
-        val skin = 0xFFF3C29B.toInt()
-        c.drawLine(116f, 186f, 104f, 168f, stroke(skin, 9f))
-        c.drawLine(140f, 186f, 152f, 168f, stroke(skin, 9f))
-        c.drawLine(120f, 218f, 112f, 246f, stroke(0xFF2C3E66.toInt(), 12f))
-        c.drawLine(136f, 218f, 146f, 244f, stroke(0xFF2C3E66.toInt(), 12f))
-        c.drawRoundRect(RectF(110f, 182f, 146f, 224f), 12f, 12f, fill(shirt))
-        c.drawRoundRect(RectF(110f, 182f, 146f, 224f), 12f, 12f, soft(4f))
-        c.drawCircle(128f, 164f, 18f, fill(skin))
-        val hair = listOf(0xFF4A2B17.toInt(), 0xFFF2C14E.toInt(), 0xFF1E1E24.toInt(), 0xFFB5482C.toInt())[seed % 4]
-        c.drawArc(RectF(110f, 145f, 146f, 175f), 180f, 180f, true, fill(hair))
-        c.drawCircle(128f, 164f, 18f, soft(4f))
-        c.drawCircle(122f, 166f, 2.5f, fill(OUTLINE))
-        c.drawCircle(134f, 166f, 2.5f, fill(OUTLINE))
-        c.drawArc(RectF(121f, 168f, 135f, 176f), 0f, 180f, false, soft(2.5f))
-    }
-
-    /** 1024 x 1024 mit vier grossen, weichen Wolken. */
-    fun clouds(): Bitmap {
-        val bmp = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        for (i in 0 until 4) {
-            c.save()
-            c.translate((i % 2) * 512f, (i / 2) * 512f)
-            cloud(c, Random(60 + i))
-            c.restore()
-        }
-        return bmp
-    }
-
-    private fun cloud(c: Canvas, rnd: Random) {
-        // Ballen: breite Basis, darauf ein bis zwei hohe Kuppen; alles bleibt innerhalb der Zelle
-        val peak = 205f + rnd.nextFloat() * 90f
-        val blobs = ArrayList<Triple<Float, Float, Float>>()
-        for (k in 0..6) {
-            val x = 96f + k * 52f
-            val t = 1f - kotlin.math.abs(x - peak) / 230f
-            val r = 32f + 60f * t.coerceAtLeast(0f) + rnd.nextFloat() * 10f
-            blobs += Triple(x, 350f - r * 0.72f, r)
-        }
-        blobs += Triple(peak, 210f, 92f)
-        blobs += Triple(peak + 84f, 244f, 70f)
-        blobs += Triple(peak - 86f, 262f, 64f)
-        blobs.sortBy { it.second }
-        for ((x, y, r) in blobs) {
-            // Aussen leicht auslaufend, damit die Wolke flauschig wirkt
-            c.drawCircle(x, y, r * 1.1f, paint().apply {
-                shader = RadialGradient(x, y, r * 1.1f, intArrayOf(0xFFFBEBDD.toInt(), 0xFFFBEBDD.toInt(), alpha(0xFFFBEBDD.toInt(), 0f)), floatArrayOf(0f, 0.84f, 1f), Shader.TileMode.CLAMP)
-            })
-        }
-        for ((x, y, r) in blobs) {
-            c.drawCircle(x, y, r, paint().apply {
-                shader = RadialGradient(
-                    x - r * 0.25f, y - r * 0.45f, r * 1.25f,
-                    intArrayOf(0xFFFFFBF4.toInt(), alpha(0xFFFDF1E4.toInt(), 0.95f), alpha(0xFFEFD8CC.toInt(), 0.35f), alpha(0xFFEAD0C8.toInt(), 0f)),
-                    floatArrayOf(0f, 0.5f, 0.82f, 1f), Shader.TileMode.CLAMP,
-                )
-            })
-        }
-        // Unterseite leicht rosa, nur auf der Wolke selbst
-        c.drawRect(0f, 260f, 512f, 420f, paint().apply {
-            shader = LinearGradient(0f, 270f, 0f, 400f, alpha(0xFFD9AFAF.toInt(), 0f), alpha(0xFFD0A6AC.toInt(), 0.6f), Shader.TileMode.CLAMP)
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP)
-        })
     }
 
     private fun star(c: Canvas) {
@@ -736,48 +645,6 @@ object Art {
         }
     }
 
-    private fun tree(c: Canvas) {
-        c.drawRoundRect(RectF(112f, 150f, 144f, 250f), 10f, 10f, hGrad(112f, 144f, 0xFF9A6236.toInt(), 0xFF5E3519.toInt()))
-        c.drawRoundRect(RectF(112f, 150f, 144f, 250f), 10f, 10f, soft(4f))
-        val balls = listOf(Triple(128f, 70f, 62f), Triple(78f, 112f, 54f), Triple(178f, 112f, 54f), Triple(128f, 130f, 58f), Triple(96f, 70f, 40f), Triple(166f, 74f, 42f))
-        for ((x, y, r) in balls) c.drawCircle(x, y, r + 2f, fill(0xFF3E7A34.toInt()))
-        for ((x, y, r) in balls) c.drawCircle(x, y, r, paint().apply {
-            shader = RadialGradient(x - r * 0.35f, y - r * 0.45f, r * 1.4f, 0xFF9BE36A.toInt(), 0xFF2F8A36.toInt(), Shader.TileMode.CLAMP)
-        })
-    }
-
-    private fun pine(c: Canvas) {
-        c.drawRect(116f, 200f, 140f, 252f, fill(0xFF6B3E1F.toInt()))
-        for (k in 0..2) {
-            val top = 20f + k * 52f
-            val w = 70f + k * 30f
-            val p = Path().apply { moveTo(128f, top); lineTo(128f + w, top + 110f); lineTo(128f - w, top + 110f); close() }
-            c.drawPath(p, vGrad(top, top + 110f, 0xFF5CC46A.toInt(), 0xFF1F6E3A.toInt()))
-            c.drawPath(p, soft(5f))
-        }
-    }
-
-    private fun balloon(c: Canvas) {
-        val env = RectF(48f, 10f, 208f, 190f)
-        c.drawOval(env, fill(0xFFFF5D5D.toInt()))
-        c.save()
-        c.clipPath(Path().apply { addOval(env, Path.Direction.CW) })
-        val cols = listOf(0xFFFFE14D.toInt(), 0xFF3D8BFF.toInt(), 0xFFFFFFFF.toInt())
-        for (k in 0 until 6) {
-            val x = 48f + k * 160f / 6
-            c.drawOval(RectF(x - 6f, 10f, x + 26f, 190f), fill(cols[k % 3]))
-        }
-        c.drawOval(env, paint().apply {
-            shader = RadialGradient(100f, 60f, 160f, alpha(Color.WHITE, 0.35f), alpha(Color.BLACK, 0.25f), Shader.TileMode.CLAMP)
-        })
-        c.restore()
-        c.drawOval(env, soft(5f))
-        c.drawLine(98f, 176f, 112f, 218f, soft(3f))
-        c.drawLine(158f, 176f, 144f, 218f, soft(3f))
-        c.drawRoundRect(RectF(106f, 214f, 150f, 248f), 6f, 6f, fill(0xFFA0642F.toInt()))
-        c.drawRoundRect(RectF(106f, 214f, 150f, 248f), 6f, 6f, soft(4f))
-    }
-
     private fun sparkle(c: Canvas) {
         c.drawCircle(128f, 128f, 110f, paint().apply {
             shader = RadialGradient(128f, 128f, 110f, alpha(Color.WHITE, 0.8f), alpha(0xFFFFF6C0.toInt(), 0f), Shader.TileMode.CLAMP)
@@ -789,124 +656,10 @@ object Art {
         c.drawPath(p, fill(Color.WHITE))
     }
 
-    private fun bird(c: Canvas) {
-        val p = Path().apply {
-            moveTo(40f, 120f); quadTo(90f, 80f, 128f, 130f); quadTo(166f, 80f, 216f, 120f)
-            quadTo(166f, 100f, 128f, 146f); quadTo(90f, 100f, 40f, 120f); close()
-        }
-        c.drawPath(p, fill(0xFF3A3F55.toInt()))
-    }
-
     private fun shadow(c: Canvas) {
         c.drawOval(RectF(8f, 70f, 248f, 186f), paint().apply {
             shader = RadialGradient(128f, 128f, 120f, alpha(Color.BLACK, 0.45f), alpha(Color.BLACK, 0f), Shader.TileMode.CLAMP)
         })
-    }
-
-    // ------------------------------------------------------------ Weltraum und Baustelle
-
-    private fun planet(c: Canvas) {
-        val ring = RectF(10f, 104f, 246f, 160f)
-        // hintere Ringhaelfte
-        c.save(); c.clipRect(0f, 0f, 256f, 132f)
-        c.drawOval(ring, stroke(0xFFFFD27A.toInt(), 12f)); c.restore()
-        c.drawCircle(128f, 128f, 76f, paint().apply {
-            shader = RadialGradient(98f, 96f, 120f, intArrayOf(0xFFFFE0A8.toInt(), 0xFFF29A4A.toInt(), 0xFF9C4A1E.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        })
-        c.save(); c.clipPath(Path().apply { addCircle(128f, 128f, 76f, Path.Direction.CW) })
-        for (k in 0 until 5) c.drawRect(40f, 82f + k * 22f, 220f, 90f + k * 22f, fill(alpha(0xFF8A3A12.toInt(), 0.25f)))
-        c.restore()
-        c.drawCircle(128f, 128f, 76f, soft(5f))
-        c.save(); c.clipRect(0f, 132f, 256f, 256f)
-        c.drawOval(ring, stroke(0xFFFFD27A.toInt(), 12f)); c.restore()
-    }
-
-    private fun asteroid(c: Canvas) {
-        val rnd = Random(77)
-        val p = Path()
-        for (k in 0 until 11) {
-            val a = k * 2 * PI / 11
-            val r = 78f + rnd.nextFloat() * 30f
-            val x = 128f + (r * cos(a)).toFloat()
-            val y = 128f + (r * sin(a)).toFloat() * 0.8f
-            if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
-        }
-        p.close()
-        c.drawPath(p, paint().apply {
-            shader = RadialGradient(100f, 100f, 140f, 0xFFE6E2DA.toInt(), 0xFF7E7A74.toInt(), Shader.TileMode.CLAMP)
-        })
-        for ((x, y, r) in listOf(Triple(100f, 110f, 16f), Triple(160f, 140f, 12f), Triple(120f, 160f, 9f))) {
-            c.drawCircle(x, y, r, fill(alpha(Color.BLACK, 0.2f)))
-            c.drawCircle(x - 2f, y - 2f, r * 0.7f, fill(alpha(Color.WHITE, 0.15f)))
-        }
-        c.drawPath(p, soft(5f))
-    }
-
-    private fun astronaut(c: Canvas) {
-        c.drawRoundRect(RectF(96f, 120f, 160f, 200f), 20f, 20f, fill(0xFFF2F4F8.toInt()))
-        c.drawRoundRect(RectF(150f, 130f, 182f, 186f), 10f, 10f, fill(0xFFC9CED6.toInt()))
-        c.drawLine(100f, 140f, 66f, 112f, stroke(0xFFF2F4F8.toInt(), 22f))
-        c.drawLine(156f, 140f, 196f, 116f, stroke(0xFFF2F4F8.toInt(), 22f))
-        c.drawLine(112f, 196f, 100f, 236f, stroke(0xFFF2F4F8.toInt(), 24f))
-        c.drawLine(144f, 196f, 158f, 234f, stroke(0xFFF2F4F8.toInt(), 24f))
-        c.drawCircle(128f, 92f, 44f, fill(0xFFF2F4F8.toInt()))
-        c.drawOval(RectF(100f, 72f, 156f, 112f), paint().apply {
-            shader = LinearGradient(100f, 72f, 156f, 112f, 0xFF7FD3FF.toInt(), 0xFF1F3B63.toInt(), Shader.TileMode.CLAMP)
-        })
-        c.drawCircle(114f, 84f, 7f, fill(alpha(Color.WHITE, 0.8f)))
-        c.drawRect(112f, 150f, 144f, 166f, fill(0xFF3D8BFF.toInt()))
-        c.drawCircle(128f, 92f, 44f, soft(5f))
-        c.drawRoundRect(RectF(96f, 120f, 160f, 200f), 20f, 20f, soft(5f))
-    }
-
-    private fun fence(c: Canvas) {
-        for (k in 0 until 7) {
-            val x = 12f + k * 34f
-            val p = Path().apply { moveTo(x, 236f); lineTo(x, 112f); lineTo(x + 14f, 96f); lineTo(x + 28f, 112f); lineTo(x + 28f, 236f); close() }
-            c.drawPath(p, vGrad(96f, 236f, 0xFFE0A35C.toInt(), 0xFFB0743A.toInt()))
-            c.drawPath(p, stroke(alpha(OUTLINE, 0.7f), 3f))
-        }
-        c.drawRect(4f, 136f, 252f, 152f, fill(0xFFC98A47.toInt()))
-        c.drawRect(4f, 196f, 252f, 212f, fill(0xFFC98A47.toInt()))
-        c.drawRect(4f, 136f, 252f, 152f, stroke(alpha(OUTLINE, 0.7f), 3f))
-        c.drawRect(4f, 196f, 252f, 212f, stroke(alpha(OUTLINE, 0.7f), 3f))
-    }
-
-    private fun worker(c: Canvas, helmet: Int, shirt: Int) {
-        val skin = 0xFFF3C29B.toInt()
-        c.drawLine(116f, 196f, 108f, 244f, stroke(0xFF2C3E66.toInt(), 18f))
-        c.drawLine(140f, 196f, 148f, 244f, stroke(0xFF2C3E66.toInt(), 18f))
-        c.drawRoundRect(RectF(96f, 130f, 160f, 204f), 18f, 18f, fill(shirt))
-        c.drawRect(96f, 160f, 160f, 172f, fill(0xFFFFE14D.toInt()))
-        c.drawRoundRect(RectF(96f, 130f, 160f, 204f), 18f, 18f, soft(4f))
-        c.drawLine(100f, 144f, 76f, 120f, stroke(skin, 13f))
-        c.drawLine(156f, 144f, 180f, 176f, stroke(skin, 13f))
-        c.drawCircle(128f, 104f, 26f, fill(skin))
-        c.drawCircle(128f, 104f, 26f, soft(4f))
-        c.drawArc(RectF(98f, 70f, 158f, 116f), 180f, 180f, true, fill(helmet))
-        c.drawRect(94f, 90f, 162f, 98f, fill(helmet))
-        c.drawArc(RectF(98f, 70f, 158f, 116f), 180f, 180f, true, soft(4f))
-        c.drawCircle(119f, 108f, 3f, fill(OUTLINE))
-        c.drawCircle(137f, 108f, 3f, fill(OUTLINE))
-        c.drawArc(RectF(118f, 110f, 138f, 122f), 0f, 180f, false, soft(3f))
-    }
-
-    private fun cone(c: Canvas) {
-        val p = Path().apply { moveTo(128f, 40f); lineTo(176f, 220f); lineTo(80f, 220f); close() }
-        c.drawPath(p, hGrad(80f, 176f, 0xFFFF9A4A.toInt(), 0xFFD8501C.toInt()))
-        c.save(); c.clipPath(p)
-        c.drawRect(60f, 110f, 200f, 136f, fill(Color.WHITE)); c.drawRect(60f, 166f, 200f, 190f, fill(Color.WHITE))
-        c.restore()
-        c.drawPath(p, soft(5f))
-        c.drawRoundRect(RectF(60f, 214f, 196f, 236f), 6f, 6f, fill(0xFFD8501C.toInt()))
-        c.drawRoundRect(RectF(60f, 214f, 196f, 236f), 6f, 6f, soft(4f))
-    }
-
-    private fun pole(c: Canvas) {
-        c.drawRect(120f, 20f, 136f, 256f, hGrad(120f, 136f, 0xFF9A6236.toInt(), 0xFF5E3519.toInt()))
-        c.drawRect(70f, 40f, 186f, 52f, fill(0xFF6B3E1F.toInt()))
-        for (x in listOf(78f, 112f, 144f, 178f)) c.drawCircle(x, 36f, 6f, fill(0xFFE6E8EC.toInt()))
-        c.drawRect(120f, 20f, 136f, 256f, soft(3f))
     }
 
     // Bausteine fuer Sonne und Linsenreflex, weiss und spaeter eingefaerbt
@@ -930,13 +683,5 @@ object Art {
         })
     }
 
-    private fun moon(c: Canvas) {
-        c.drawCircle(128f, 128f, 110f, paint().apply {
-            shader = RadialGradient(128f, 128f, 110f, alpha(0xFFFFF6D0.toInt(), 0.4f), alpha(0xFFFFF6D0.toInt(), 0f), Shader.TileMode.CLAMP)
-        })
-        c.drawCircle(128f, 128f, 70f, paint().apply {
-            shader = RadialGradient(108f, 104f, 90f, 0xFFFFFBEA.toInt(), 0xFFD9D2B8.toInt(), Shader.TileMode.CLAMP)
-        })
-        for ((x, y, r) in listOf(Triple(104f, 110f, 14f), Triple(150f, 150f, 10f), Triple(146f, 100f, 7f))) c.drawCircle(x, y, r, fill(alpha(0xFF8A836C.toInt(), 0.35f)))
-    }
+
 }

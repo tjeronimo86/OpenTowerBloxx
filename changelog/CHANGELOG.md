@@ -1,5 +1,13 @@
 # Update-Verlauf
 
+## 1.5 – 17. Dezember 2026
+- Neue Einwohner, Bauarbeiter und Passanten als weiche Zeichentrickfiguren
+- Viel mehr Leben im Hintergrund: Autos, Fußgänger, Hunde, Fluss mit Segelbooten, Riesenrad, Fernsehturm, Park, Kirche, Baukran und Windräder
+- Hochhäuser mit Gesimsen, Dachgärten, Wassertanks und Antennen, dahinter Hügel und Berge
+- Ab etwa 12 Stockwerken Heißluftballons, dann Hubschrauber, Luftschiffe und Flugzeuge
+- Über der Wolkendecke beginnt der Weltraum: die Erde, Satelliten, Raumstation, Raumfähre und Astronauten
+- Ab etwa 125 Stockwerken UFOs, Asteroiden, Kometen und ferne Planeten vor bunten Nebeln
+
 ## 1.4 – 17. Dezember 2026
 - Ganz neuer Look: warmer Himmel, weiche Wolken und echte Schatten
 - Bunt gemischte Stockwerke mit Eisenbalkonen, Blumenkästen, beleuchteten Fenstern und verglasten Lofts

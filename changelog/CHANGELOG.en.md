@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5 – December 17, 2026
+- New residents, builders and passers-by as soft cartoon characters
+- Much more life in the background: cars, pedestrians, dogs, a river with sailing boats, Ferris wheel, TV tower, park, church, construction crane and wind turbines
+- Skyscrapers with ledges, roof gardens, water tanks and antennas, with hills and mountains behind them
+- Hot-air balloons from about 12 floors, then helicopters, airships and planes
+- Space begins above the clouds: the Earth, satellites, a space station, a shuttle and astronauts
+- From about 125 floors, UFOs, asteroids, comets and distant planets in front of colourful nebulae
+
 ## 1.4 – December 17, 2026
 - All-new look: warm sky, soft clouds and real shadows
 - Colourful mix of floors with iron balconies, flower boxes, lit windows and glazed lofts

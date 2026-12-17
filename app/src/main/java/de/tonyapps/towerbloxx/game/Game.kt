@@ -582,7 +582,7 @@ class Game(val config: GameConfig, private val events: (Game, GameEvent) -> Unit
                 x = camX + (rnd.nextFloat() - 0.5f) * 7f,
                 y = camY + 6.5f + rnd.nextFloat() * 3f,
                 z = 0.8f + rnd.nextFloat() * 1.6f,
-                variant = rnd.nextInt(4),
+                variant = rnd.nextInt(6),
                 phase = rnd.nextFloat() * 6f,
             )
         }

@@ -397,10 +397,24 @@ uniform vec3 uTop;
 uniform vec3 uBottom;
 uniform float uStars;
 uniform float uScroll;
+uniform float uSpace;
+uniform float uTime;
 uniform vec2 uAspect;
 in vec2 vPos;
 out vec4 outColor;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+    float s = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.07 + vec2(3.1, 1.7); a *= 0.5; }
+    return s;
+}
 void main() {
     float k = clamp(vPos.y * 0.5 + 0.5, 0.0, 1.0);
     vec3 c = mix(uBottom, uTop, smoothstep(0.0, 1.0, k));
@@ -411,6 +425,27 @@ void main() {
         vec2 f = fract(p) - vec2(hash(cell + 1.3), hash(cell + 7.1));
         float star = step(0.93, h) * smoothstep(0.08, 0.0, length(f));
         c += vec3(star) * uStars * (0.5 + 0.5 * k);
+    }
+    if (uSpace > 0.0) {
+        // Bunte Nebel, Milchstrasse und grosse funkelnde Sterne
+        vec2 q = vec2(vPos.x * uAspect.x, vPos.y * uAspect.y + uScroll * 0.7);
+        float n1 = fbm(q * 2.1 + vec2(1.0, 5.0));
+        float n2 = fbm(q * 2.6 + vec2(n1 * 1.5, 11.0));
+        float n3 = fbm(q * 1.4 + vec2(21.0, n2));
+        vec3 neb = vec3(0.55, 0.2, 0.62) * smoothstep(0.42, 0.78, n1) + vec3(0.12, 0.42, 0.68) * smoothstep(0.45, 0.8, n2)
+            + vec3(0.85, 0.38, 0.4) * smoothstep(0.55, 0.85, n3) * 0.5;
+        c += neb * uSpace * 0.55;
+        vec2 p2 = q * 11.0;
+        vec2 cell2 = floor(p2);
+        float h2 = hash(cell2 + 3.7);
+        if (h2 > 0.8) {
+            vec2 d = fract(p2) - vec2(0.25 + 0.5 * hash(cell2 + 1.1), 0.25 + 0.5 * hash(cell2 + 9.2));
+            float tw = 0.65 + 0.35 * sin(uTime * (1.0 + h2 * 2.0) + h2 * 60.0);
+            float core = smoothstep(0.055, 0.015, length(d));
+            float rays = max(0.0, 1.0 - abs(d.x * d.y) * 1400.0) * smoothstep(0.2, 0.0, length(d)) * 0.7;
+            vec3 tint = mix(vec3(1.0, 0.86, 0.66), vec3(0.72, 0.88, 1.0), hash(cell2 + 4.4));
+            c += tint * (core + rays) * tw * uSpace;
+        }
     }
     outColor = vec4(c, 1.0);
 }

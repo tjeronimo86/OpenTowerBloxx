@@ -3,6 +3,7 @@ package de.tonyapps.towerbloxx.gl
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import de.tonyapps.towerbloxx.R
 import de.tonyapps.towerbloxx.game.Game
 import de.tonyapps.towerbloxx.game.Kind
 import de.tonyapps.towerbloxx.game.Roof
@@ -33,6 +34,7 @@ data class ViewInfo(val markerY: List<Float>)
 class GameRenderer(
     private val games: List<Game>,
     @Volatile var night: Boolean,
+    private val art: (Int) -> android.graphics.Bitmap,
     private val onFrame: (List<ViewInfo>) -> Unit,
 ) : GLSurfaceView.Renderer {
 
@@ -55,7 +57,14 @@ class GameRenderer(
     private var town = emptyList<TownPart>()
     private var houseTex = 0
     private var cloudTex = 0
-    private lateinit var hill: Mesh
+    private var figureTex = 0
+    private var earthTex = 0
+    private var skyline = emptyList<SkyPart>()
+    private var wheel = emptyList<SkyPart>()
+    private lateinit var wheelStand: Mesh
+    private lateinit var blades: Mesh
+    private lateinit var car: Pair<Mesh, Mesh>
+    private lateinit var boat: Pair<Mesh, Mesh>
 
     /** Kombo-Kamera je Spiel, 0 = normal, 1 = herangefahren; weich nachgefuehrt. */
     private val comboCam = FloatArray(games.size)
@@ -73,8 +82,8 @@ class GameRenderer(
     private val kindTex = IntArray(Kind.entries.size)
     private var miscTex = 0
     private var grassTex = 0
-    private val dayTowerTex = IntArray(3)
-    private val nightTowerTex = IntArray(3)
+    private val dayTowerTex = IntArray(Skyline.STYLES)
+    private val nightTowerTex = IntArray(Skyline.STYLES)
     private var spriteTex = 0
 
     private var spaceK = 0f
@@ -91,73 +100,30 @@ class GameRenderer(
     private val right = FloatArray(3)
     private val up = FloatArray(3)
 
-    /** style: 0 weisses Raster, 1 Glas, 2 warm; top: 0 flach, 1 Antenne, 2 Spitzdach */
-    private class Skyscraper(
-        val x: Float, val z: Float, val w: Float, val d: Float, val h: Float, val tint: FloatArray,
-        val style: Int, val tiers: Int, val top: Int,
-    )
     private class Cloud(val x: Float, val y: Float, val z: Float, val size: Float, val cell: Int, val speed: Float)
 
-    private val city = ArrayList<Skyscraper>()
+    /** Auto auf einer Strasse: [alongX] faehrt quer, sonst in die Tiefe. */
+    private class Car(val alongX: Boolean, val lane: Float, val speed: Float, val phase: Float, val color: Int, val bus: Boolean)
+
     private val clouds = ArrayList<Cloud>()
-    /** x, y, z, Groesse, Zelle, Drehgeschwindigkeit */
-    private val space = ArrayList<FloatArray>()
+    private val cars = ArrayList<Car>()
+    private val flyers = SkyLife.flyers()
 
     init {
         val rnd = Random(2024)
-        val tints = listOf(
-            floatArrayOf(0.72f, 0.8f, 0.88f), floatArrayOf(0.86f, 0.88f, 0.9f), floatArrayOf(0.88f, 0.68f, 0.58f),
-            floatArrayOf(0.9f, 0.8f, 0.66f), floatArrayOf(0.66f, 0.76f, 0.86f), floatArrayOf(0.8f, 0.7f, 0.66f),
-        )
-        // Hochhaeuser stehen weit hinten im Dunst, die Mitte bleibt fuer den Himmel frei
-        repeat(46) {
-            val z = -78f - rnd.nextFloat() * 70f
-            val spread = 22f + -z * 0.9f
-            var x = (rnd.nextFloat() - 0.5f) * 2f * spread
-            val gap = 2f + -z * 0.05f
-            val center = z * 0.354f
-            if (abs(x - center) < gap) x += if (x < center) -gap else gap
-            val h = 13f + rnd.nextFloat() * rnd.nextFloat() * 34f
-            city += Skyscraper(
-                x, z, 6f + rnd.nextFloat() * 4f, 6f + rnd.nextFloat() * 4f, h, tints[rnd.nextInt(tints.size)],
-                rnd.nextInt(3), 1 + rnd.nextInt(3), rnd.nextInt(2),
-            )
-        }
-        repeat(44) {
-            val z = -68f - rnd.nextFloat() * 45f
-            val x = (rnd.nextFloat() - 0.5f) * 2f * (20f + -z * 0.9f)
-            city += Skyscraper(
-                x, z, 5f + rnd.nextFloat() * 4f, 5f + rnd.nextFloat() * 4f, 6f + rnd.nextFloat() * 6f, tints[rnd.nextInt(tints.size)],
-                if (rnd.nextFloat() < 0.6f) 2 else 1, 1, 0,
-            )
-        }
-        city.sortBy { it.z }
         var y = 17f
-        while (y < 1200f) {
-            clouds += Cloud(
-                (rnd.nextFloat() - 0.5f) * 44f, y, -14f - rnd.nextFloat() * 30f, 11f + rnd.nextFloat() * 9f,
-                rnd.nextInt(4), 0.15f + rnd.nextFloat() * 0.35f,
-            )
-            y += 4f + rnd.nextFloat() * 7f
+        while (y < 112f) {
+            val z = -14f - rnd.nextFloat() * 30f
+            clouds += Cloud((rnd.nextFloat() - 0.5f) * 44f, y, z, 11f + rnd.nextFloat() * 10f, rnd.nextInt(4), 0.15f + rnd.nextFloat() * 0.35f)
+            // Zwischen Stadt und Weltraum liegt eine dichte Wolkendecke
+            y += if (y in 60f..88f) 0.9f + rnd.nextFloat() * 1.2f else 3.6f + rnd.nextFloat() * 6f
         }
         clouds.sortBy { it.z }
-        var sy = 170f
-        while (sy < 1400f) {
-            val r = rnd.nextFloat()
-            val cell = when {
-                r < 0.12f -> Art.SPRITE_PLANET
-                r < 0.2f -> Art.SPRITE_MOON
-                r < 0.75f -> Art.SPRITE_ASTEROID
-                else -> Art.SPRITE_ASTRONAUT
-            }
-            val far = cell == Art.SPRITE_PLANET || cell == Art.SPRITE_MOON
-            space += floatArrayOf(
-                (rnd.nextFloat() - 0.5f) * (if (far) 30f else 16f), sy,
-                if (far) -30f - rnd.nextFloat() * 20f else -4f - rnd.nextFloat() * 10f,
-                if (far) 7f + rnd.nextFloat() * 6f else 1.2f + rnd.nextFloat() * 1.4f,
-                cell.toFloat(), (rnd.nextFloat() - 0.5f) * 1.2f,
-            )
-            sy += 4f + rnd.nextFloat() * 7f
+        for (j in -3..0) for (dir in listOf(-1f, 1f)) repeat(2) {
+            cars += Car(true, j * 14.4f - 7.2f + 14.4f + dir * 0.8f, dir * (2f + rnd.nextFloat() * 1.2f), it * 58f + rnd.nextFloat() * 40f, rnd.nextInt(CARS.size), rnd.nextFloat() < 0.15f)
+        }
+        for (i in -2..1) for (dir in listOf(-1f, 1f)) {
+            cars += Car(false, i * 14.4f + 7.2f + dir * 0.8f, -dir * (2f + rnd.nextFloat() * 1.2f), rnd.nextFloat() * 80f, rnd.nextInt(CARS.size), false)
         }
     }
 
@@ -186,9 +152,12 @@ class GameRenderer(
             box(-1.18f, 0f, -1.18f, 1.18f, Game.BASE_TOP, 1.18f, Art.UV_METAL)
         }.build()
         town = Town.build()
-        hill = MeshBuilder().apply {
-            lathe(List(9) { val a = (PI / 2 * it / 8).toFloat(); (if (it == 8) 0f else cos(a)) to sin(a) }, 28, Art.UV_METAL)
-        }.build()
+        skyline = Skyline.build()
+        wheel = Skyline.wheel()
+        wheelStand = Skyline.wheelStand()
+        blades = Skyline.blades()
+        car = Skyline.car()
+        boat = Skyline.boat()
         ground = MeshBuilder().apply {
             quad(
                 floatArrayOf(-300f, 0f, 300f), floatArrayOf(300f, 0f, 300f),
@@ -200,10 +169,12 @@ class GameRenderer(
         for (k in Kind.entries) kindTex[k.ordinal] = Tex.upload(Art.blockAtlas(k))
         miscTex = Tex.upload(Art.miscAtlas())
         grassTex = Tex.upload(Art.grass(), repeat = true)
-        for (k in 0 until 3) dayTowerTex[k] = Tex.upload(Art.skyscraper(false, k), repeat = true)
-        for (k in 0 until 3) nightTowerTex[k] = Tex.upload(Art.skyscraper(true, k), repeat = true)
+        for (k in 0 until Skyline.STYLES) dayTowerTex[k] = Tex.upload(Art.skyscraper(false, k), repeat = true)
+        for (k in 0 until Skyline.STYLES) nightTowerTex[k] = Tex.upload(Art.skyscraper(true, k), repeat = true)
         houseTex = Tex.upload(Art.houses())
-        cloudTex = Tex.upload(Art.clouds())
+        cloudTex = Tex.upload(art(R.drawable.puffs))
+        figureTex = Tex.upload(art(R.drawable.figures))
+        earthTex = Tex.upload(art(R.drawable.earth))
         spriteTex = Tex.upload(Art.sprites())
 
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -442,20 +413,20 @@ class GameRenderer(
         right[0] = view[0]; right[1] = view[4]; right[2] = view[8]
         up[0] = view[1]; up[1] = view[5]; up[2] = view[9]
 
-        val altitude = (g.camY / 160f).coerceIn(0f, 1f)
-        // Ab etwa 150 Stockwerken geht es in den Weltraum
-        spaceK = smooth((g.camY - 140f) / 110f)
+        val altitude = smooth(g.camY / 80f)
+        // Ueber der Wolkendecke geht es in den Weltraum
+        spaceK = smooth((g.camY - SkyLife.SPACE_START) / (SkyLife.SPACE_FULL - SkyLife.SPACE_START))
         var skyTop: FloatArray
         var skyBottom: FloatArray
         if (night) {
             skyTop = floatArrayOf(0.02f, 0.03f, 0.1f)
             skyBottom = mixc(floatArrayOf(0.16f, 0.17f, 0.36f), floatArrayOf(0.06f, 0.08f, 0.22f), altitude)
         } else {
-            skyTop = mixc(floatArrayOf(0.48f, 0.69f, 0.9f), floatArrayOf(0.26f, 0.5f, 0.84f), altitude)
-            skyBottom = mixc(floatArrayOf(1f, 0.92f, 0.8f), floatArrayOf(0.96f, 0.86f, 0.82f), altitude)
+            skyTop = mixc(floatArrayOf(0.48f, 0.69f, 0.9f), floatArrayOf(0.2f, 0.42f, 0.82f), altitude)
+            skyBottom = mixc(floatArrayOf(1f, 0.92f, 0.8f), floatArrayOf(1f, 0.82f, 0.76f), altitude)
         }
-        skyTop = mixc(skyTop, floatArrayOf(0.01f, 0.01f, 0.05f), spaceK)
-        skyBottom = mixc(skyBottom, floatArrayOf(0.05f, 0.08f, 0.26f), spaceK)
+        skyTop = mixc(skyTop, floatArrayOf(0.03f, 0.03f, 0.13f), spaceK)
+        skyBottom = mixc(skyBottom, floatArrayOf(0.13f, 0.09f, 0.3f), spaceK)
         val fogColor = mixc(skyBottom, skyTop, if (night) 0.25f else 0.18f)
         drawSky(skyTop, skyBottom, g, aspect)
         sun[0] = 0.66f - (ang - 0.34f) * 1.6f
@@ -465,6 +436,7 @@ class GameRenderer(
         flares[index] += (sunTarget - flares[index]) * min(1f, step * 6f)
         flare = flares[index]
         if (!night) drawSun(aspect)
+        if (g.camY > 78f) drawEarth(g, aspect)
 
         // Sonnenstand: schraeg von links vorn. Zuerst das Tiefenbild fuer die Schatten
         val l = norm(floatArrayOf(-0.5f, 0.78f, 0.62f))
@@ -512,7 +484,7 @@ class GameRenderer(
         }
         GLES30.glUniform3f(lit.u("uFogColor"), fogColor[0], fogColor[1], fogColor[2])
         GLES30.glUniform3f(lit.u("uEye"), eye[0], eye[1], eye[2])
-        GLES30.glUniform2f(lit.u("uFog"), 32f, 200f)
+        GLES30.glUniform2f(lit.u("uFog"), 38f, 235f - 150f * spaceK)
         GLES30.glUniform1i(lit.u("uTex"), 0)
         GLES30.glUniform1i(lit.u("uShadow"), 1)
         GLES30.glUniform1f(lit.u("uShadowOn"), if (shadowsOn) 1f else 0f)
@@ -528,7 +500,7 @@ class GameRenderer(
         drawBackdrop(g)
         drawSolids(g)
 
-        drawSprites(g, fogColor)
+        drawSprites(g, fogColor, halfTan * aspect)
         if (flare > 0.01f) drawFlare(aspect)
 
         // Bildschirmhoehe der Marken fuers HUD
@@ -538,58 +510,84 @@ class GameRenderer(
 
     /** Huegel, Skyline und Wiese: weit weg, ohne Schattenwurf. */
     private fun drawBackdrop(g: Game) {
-        if (g.camY < 130f) {
-            bind(miscTex)
-            for (k in 0 until 7) {
-                Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, -150f + k * 42f + g.camX * 0.5f, -3f, -175f - (k * 37 % 40))
-                Matrix.scaleM(model, 0, 46f + (k * 13 % 17), 15f + (k * 11 % 9), 26f)
-                tint(0.5f, 0.68f, 0.4f)
-                drawMesh(hill)
-            }
-        }
-        for (s in city) {
-            if (g.camY > s.h + 75f) continue
-            val bx = s.x + g.camX * 0.3f
-            var y = 0f
-            var w = s.w
-            var d = s.d
-            val shares = when (s.tiers) { 1 -> floatArrayOf(1f); 2 -> floatArrayOf(0.78f, 0.22f); else -> floatArrayOf(0.68f, 0.2f, 0.12f) }
-            for (share in shares) {
-                val h = s.h * share
-                bind(if (night) nightTowerTex[s.style] else dayTowerTex[s.style])
-                tint(s.tint[0], s.tint[1], s.tint[2])
-                Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, bx, y, s.z)
-                Matrix.scaleM(model, 0, w, h, d)
-                uvScale(kotlin.math.round(w / 3f), max(1f, kotlin.math.round(h / 9f)))
-                drawMesh(cube)
-                y += h
-                // Helle Dachkante mit Aufbau
-                bind(miscTex)
-                uvScale(1f, 1f)
-                tint(s.tint[0] * 1.08f, s.tint[1] * 1.06f, s.tint[2] * 1.04f)
-                Matrix.setIdentityM(model, 0)
-                Matrix.translateM(model, 0, bx, y - 0.1f, s.z)
-                Matrix.scaleM(model, 0, w * 1.06f, 0.7f, d * 1.06f)
-                drawMesh(metalCube)
-                w *= 0.72f
-                d *= 0.72f
-            }
+        if (g.camY > 96f) return
+        // Die Ferne zieht etwas mit, wenn der Turm zur Seite waechst
+        val px = g.camX * 0.3f
+        fun place(x: Float, y: Float, z: Float) {
             Matrix.setIdentityM(model, 0)
-            Matrix.translateM(model, 0, bx, y, s.z)
-            if (s.top == 1) Matrix.scaleM(model, 0, 0.5f, s.h * 0.2f, 0.5f) else Matrix.scaleM(model, 0, w * 0.6f, 1.7f, d * 0.6f)
+            Matrix.translateM(model, 0, x + px, y, z)
+        }
+        place(0f, 0f, 0f)
+        for (p in skyline) {
+            bind(if (p.style < 0) miscTex else if (night) nightTowerTex[p.style] else dayTowerTex[p.style])
+            tint(p.r, p.g, p.b)
+            drawMesh(p.mesh)
+        }
+        bind(miscTex)
+        // Riesenrad am Flussufer
+        val wx = -88f * 0.354f + 9f
+        tint(0.5f, 0.56f, 0.66f)
+        place(wx, 9.2f, -83f)
+        drawMesh(wheelStand)
+        for (p in wheel) {
+            place(wx, 9.2f, -83f)
+            Matrix.rotateM(model, 0, (g.time * 5f) % 360f, 0f, 0f, 1f)
+            tint(p.r, p.g, p.b)
+            drawMesh(p.mesh)
+        }
+        // Windraeder auf den Huegeln
+        tint(0.97f, 0.97f, 0.96f)
+        for (k in 0 until 6) {
+            val x = -112f + k * 22f
+            val z = -160f - (k * 7 % 11)
+            val top = 24f + (k * 5 % 7)
+            place(x, 0f, z)
+            Matrix.scaleM(model, 0, 0.7f, top, 0.7f)
             drawMesh(metalCube)
+            place(x, top, z + 0.8f)
+            Matrix.rotateM(model, 0, (g.time * 45f + k * 50f) % 360f, 0f, 0f, 1f)
+            drawMesh(blades)
         }
-        uvScale(1f, 1f)
+        // Segelboote
+        for (k in 0 until 4) {
+            val dir = if (k % 2 == 0) 1f else -1f
+            val x = ((g.time * 0.5f + k * 23f) % 90f - 45f) * dir - 25f
+            for (part in 0..1) {
+                place(x, 0.05f + sin(g.time + k) * 0.05f, -68f - k * 2.8f)
+                Matrix.scaleM(model, 0, 1.2f * dir, 1.2f, 1.2f * dir)
+                if (part == 0) tint(if (k % 2 == 0) 0.9f else 0.3f, 0.4f, if (k % 2 == 0) 0.34f else 0.7f) else tint(1f, 0.98f, 0.94f)
+                drawMesh(if (part == 0) boat.first else boat.second)
+            }
+        }
         tint(1f, 1f, 1f)
-        if (g.camY < 150f) {
-            bind(grassTex)
-            uvScale(60f, 60f)
-            Matrix.setIdentityM(model, 0)
-            drawMesh(ground)
-            uvScale(1f, 1f)
+        bind(grassTex)
+        uvScale(60f, 60f)
+        Matrix.setIdentityM(model, 0)
+        drawMesh(ground)
+        uvScale(1f, 1f)
+    }
+
+    private fun drawCars(g: Game) {
+        for (c in cars) {
+            val span = if (c.alongX) 116f else 84f
+            var t = (g.time * c.speed + c.phase) % span
+            if (t < 0) t += span
+            val x = if (c.alongX) t - 58f else c.lane
+            val z = if (c.alongX) c.lane else t - 64f
+            // Im Schattenbild zaehlt nur die Umgebung des Turms
+            if (depthPass && (abs(x) > 15f || abs(z) > 15f)) continue
+            for (part in 0..1) {
+                Matrix.setIdentityM(model, 0)
+                Matrix.translateM(model, 0, x, 0.04f, z)
+                val angle = if (c.alongX) (if (c.speed > 0) 0f else 180f) else if (c.speed > 0) -90f else 90f
+                Matrix.rotateM(model, 0, angle, 0f, 1f, 0f)
+                if (c.bus) Matrix.scaleM(model, 0, 1.9f, 1.7f, 1.3f) else Matrix.scaleM(model, 0, 1.15f, 1.1f, 1.15f)
+                val col = CARS[c.color]
+                if (part == 0) tint(col[0], col[1], col[2]) else tint(0.24f, 0.29f, 0.36f)
+                drawMesh(if (part == 0) car.first else car.second)
+            }
         }
+        tint(1f, 1f, 1f)
     }
 
     /** Alles, was Schatten wirft: Wohnviertel, Turm, Dach, Kranblock und Truemmer. */
@@ -604,6 +602,8 @@ class GameRenderer(
                 drawMesh(t.mesh)
             }
             bind(miscTex)
+            if (g.camY < 55f) drawCars(g)
+            Matrix.setIdentityM(model, 0)
             tint(0.86f, 0.82f, 0.77f)
             drawMesh(foundation)
             tint(1f, 1f, 1f)
@@ -704,7 +704,7 @@ class GameRenderer(
         drawMesh(metalCube)
     }
 
-    private fun drawSprites(g: Game, fogColor: FloatArray) {
+    private fun drawSprites(g: Game, fogColor: FloatArray, slope: Float) {
         sprite.use()
         GLES30.glDisable(GLES30.GL_CULL_FACE)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -715,7 +715,7 @@ class GameRenderer(
         GLES30.glUniform3f(sprite.u("uUp"), up[0], up[1], up[2])
         GLES30.glUniform3f(sprite.u("uFogColor"), fogColor[0], fogColor[1], fogColor[2])
         GLES30.glUniform3f(sprite.u("uEye"), eye[0], eye[1], eye[2])
-        GLES30.glUniform2f(sprite.u("uFog"), 24f, 130f)
+        GLES30.glUniform2f(sprite.u("uFog"), 30f, 150f)
         GLES30.glUniform1i(sprite.u("uTex"), 0)
         bind(spriteTex)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quad)
@@ -728,41 +728,38 @@ class GameRenderer(
         val bottom = g.camY - 12f
         val cloudAlpha = (if (night) 0.35f else 1f) * (1f - spaceK)
         bind(cloudTex)
-        for (c in clouds) {
-            if (c.y < bottom - 5f || c.y > top + 5f) continue
-            var x = c.x + (g.time * c.speed) % 60f
-            if (x > 30f) x -= 60f
-            cloudSprite(c.cell, x + g.camX * 0.4f, c.y, c.z, c.size, cloudAlpha)
-        }
-        bind(spriteTex)
-        // Heissluftballon und Voegel als Leben im Himmel
-        val bx = ((g.time * 0.6f) % 70f) - 35f
-        spr(Art.SPRITE_BALLOON, bx + g.camX * 0.5f, 34f + sin(g.time * 0.3f) * 1.5f, -18f, 3.2f, 3.2f, 0f, if (night) 0.5f else 1f)
-        spr(Art.SPRITE_BALLOON, -bx * 0.8f + g.camX * 0.5f, 120f, -22f, 3.2f, 3.2f, 0f, if (night) 0.5f else 1f)
-        if (spaceK > 0f) {
-            for (o in space) {
-                if (o[1] < bottom - 8f || o[1] > top + 8f) continue
-                val drift = sin(g.time * 0.2f + o[1]) * 0.6f
-                spr(o[4].toInt(), o[0] + drift + g.camX * 0.6f, o[1], o[2], o[3], o[3], g.time * o[5], spaceK)
+        fun cloudLayer(z0: Float, z1: Float) {
+            bind(cloudTex)
+            for (c in clouds) {
+                if (c.z < z0 || c.z >= z1 || c.y < bottom - 12f || c.y > top + 5f) continue
+                var x = c.x + (g.time * c.speed) % 60f
+                if (x > 30f) x -= 60f
+                cloudSprite(c.cell, x + c.z * 0.354f + g.camX * 0.4f, c.y, c.z, c.size, cloudAlpha)
             }
         }
-        if (!night && g.camY < 50f) for (k in 0 until 3) {
-            val t = g.time * 1.6f + k * 1.7f
-            val x = ((t * 1.3f) % 40f) - 20f + g.camX
-            spr(Art.SPRITE_BIRD, x, 12f + k * 2.5f + sin(t * 3f) * 0.3f, -8f, 0.9f, 0.6f + 0.2f * sin(t * 12f), 0f, 0.9f)
-        }
-
-        if (g.camY - 10f < 20f) {
-            // Arbeiter und Pylonen auf dem Grundstueck
-            spr(Art.SPRITE_WORKER, -2.5f, 0.66f, 3.1f, 1.05f, 1.05f, sin(g.time * 3f) * 0.05f, 1f)
-            spr(Art.SPRITE_WORKER + 1, 2.7f, 0.66f, 2.7f, 1.05f, 1.05f, sin(g.time * 2.6f + 1f) * 0.05f, 1f)
-            spr(Art.SPRITE_CONE, -1.3f, 0.4f, 3.4f, 0.55f, 0.55f, 0f, 1f)
-            spr(Art.SPRITE_CONE, 1.4f, 0.4f, 3.5f, 0.55f, 0.55f, 0f, 1f)
-        }
+        cloudLayer(-100f, -26f)
+        drawFlyers(g, slope, -100f, -18f)
+        cloudLayer(-26f, 0f)
+        drawFlyers(g, slope, -18f, 0f)
+        bind(figureTex)
+        if (g.camY < 24f) drawPeople(g)
         for (p in g.paras) {
-            val sway = sin(g.time * 2.4f + p.z * 3f) * 0.15f
-            spr(Art.SPRITE_PARA + p.variant, p.x, p.y, p.z, 1.15f, 1.15f, sway, 1f)
+            val sway = sin(g.time * 2.4f + p.z * 3f) * 0.13f
+            fig(Fig.PARA + p.variant, p.x, p.y + 0.25f, p.z, 1.6f, 1.6f, sway, 1f)
         }
+        // Wolken ganz vorn rahmen das Bild unten ein
+        if (!night && slope < 0.35f) {
+            bind(cloudTex)
+            val z = 2.5f
+            val half = (eye[2] - z) * slope
+            for (k in 0 until 9) {
+                val y = 27f + k * 8f
+                if (y < g.camY - 9f || y > g.camY + 9f) continue
+                val side = if (k % 2 == 0) -1f else 1f
+                cloudSprite(k % 4, g.camX + z * 0.354f + side * (half + 1.35f + 0.2f * sin(g.time * 0.3f + k)), y, z, 4.4f, 0.95f * cloudAlpha)
+            }
+        }
+        bind(spriteTex)
         for (f in g.fx) {
             val k = f.age / f.life
             when (f.type) {
@@ -783,6 +780,91 @@ class GameRenderer(
         }
         GLES30.glDepthMask(true)
         GLES30.glDisable(GLES30.GL_BLEND)
+    }
+
+    /** Passanten, Hund und Bauarbeiter rund um das Grundstueck. */
+    private fun drawPeople(g: Game) {
+        val t = g.time
+        val c = if (night) 0.62f else 1f
+        fun stand(cell: Int, x: Float, z: Float, size: Float, flip: Boolean = false, hop: Float = 0f) =
+            fig(cell, x, 0.12f + size * 0.47f + hop, z, if (flip) -size else size, size, 0f, 1f, c, c, if (night) 0.85f else 1f)
+        for (k in 0 until 8) {
+            val dir = if (k % 2 == 0) 1f else -1f
+            val speed = 0.5f + (k % 3) * 0.12f
+            val x = (((t * speed + k * 5.3f) % 22f) - 11f) * dir
+            val z = when (k % 4) { 0 -> -5f; 1 -> -9.2f; 2 -> 5f; else -> -9.5f }
+            // Strassen werden nicht zu Fuss ueberquert: am Rand umblenden
+            val a = ((5.6f - abs(x)) / 0.8f).coerceIn(0f, 1f)
+            if (a <= 0f) continue
+            val step = ((t * 3.6f + k).toInt() and 1)
+            val size = 0.82f
+            fig(Fig.WALKER + (k % 3) * 2 + step, x, 0.1f + size * 0.47f + 0.02f * abs(sin(t * 11f + k)), z, size * dir, size, 0f, a, c, c, if (night) 0.85f else 1f)
+            if (k == 2 || k == 4) fig(Fig.DOG, x + dir * 0.62f, 0.1f + 0.17f + 0.02f * abs(sin(t * 13f)), z, 0.4f * dir, 0.4f, 0f, a, c, c, c)
+        }
+        stand(Fig.WORKER, -2.4f, 3.1f, 1f, hop = 0.02f * abs(sin(t * 3f)))
+        stand(Fig.WORKER + 1, 2.6f, 2.8f, 1f, flip = true)
+        stand(Fig.CONE, -1.35f, 3.5f, 0.42f)
+        stand(Fig.CONE, 1.4f, 3.6f, 0.42f)
+    }
+
+    /** Ballons, Flugzeuge, Satelliten, UFOs: je nach Hoehe, siehe SkyLife. */
+    private fun drawFlyers(g: Game, slope: Float, z0: Float, z1: Float) {
+        for (f in flyers) {
+            if (f.z < z0 || f.z >= z1) continue
+            val y = SkyLife.y(f, g.time)
+            val reach = 7f + (eye[2] - f.z) * 0.47f + f.size
+            val mid = g.camY + 2.6f - (eye[2] - f.z) * 0.2f
+            if (abs(y - mid) > reach) continue
+            val a = if (f.space) smooth((spaceK - 0.45f) / 0.35f) else 1f - smooth((spaceK - 0.55f) / 0.35f)
+            if (a <= 0f) continue
+            val x = SkyLife.x(f, g.time, (eye[2] - f.z) * max(slope, 0.2f)) + f.z * 0.354f + g.camX * 0.6f
+            val right = f.speed >= 0f
+            // Nachts liegen Ballons und Flugzeuge im Dunkeln
+            val c = if (night && !f.space) 0.6f else 1f
+            val blue = if (night && !f.space) 0.82f else 1f
+            val isUfo = f.cell == Fig.UFO || f.cell == Fig.UFO + 1
+            if (isUfo || f.cell == Fig.AIRLINER || f.cell == Fig.JET) {
+                bind(spriteTex)
+                if (isUfo) {
+                    val pulse = 0.4f + 0.2f * sin(g.time * 4f + f.phase)
+                    if (f.cell == Fig.UFO) spr(Art.SPRITE_GLOW, x, y - f.size * 0.62f, f.z, f.size * 0.75f, f.size * 1.5f, 0f, pulse * a, 0.55f, 1f, 0.5f)
+                    else spr(Art.SPRITE_GLOW, x, y - f.size * 0.62f, f.z, f.size * 0.75f, f.size * 1.5f, 0f, pulse * a, 1f, 0.5f, 0.85f)
+                } else {
+                    // Kondensstreifen
+                    val l = f.size * 2.6f
+                    spr(Art.SPRITE_GLOW, x - (if (right) 1f else -1f) * (f.size * 0.42f + l * 0.4f), y, f.z, l, f.size * 0.13f, 0f, 0.65f * a)
+                }
+                bind(figureTex)
+            }
+            bind(figureTex)
+            val tilt = when {
+                f.turn != 0f -> g.time * f.turn + f.phase
+                isUfo -> sin(g.time * 1.3f + f.phase) * 0.14f
+                f.cell in Fig.BALLOON..Fig.BALLOON + 2 || f.cell == Fig.KITE || f.cell == Fig.WEATHER -> sin(g.time * 0.8f + f.phase) * 0.05f
+                f.cell == Fig.GULL -> sin(g.time * 2f + f.phase) * 0.12f
+                else -> 0f
+            }
+            // Symmetrisches wird nicht gespiegelt, sonst springt die Beleuchtung
+            val flip = !right && f.cell in listOf(Fig.AIRLINER, Fig.BIPLANE, Fig.HELICOPTER, Fig.BLIMP, Fig.GULL, Fig.SHUTTLE, Fig.JET)
+            fig(f.cell, x, y, f.z, if (flip) -f.size else f.size, f.size, tilt, a, c, c, blue)
+        }
+    }
+
+    private fun fig(cell: Int, x: Float, y: Float, z: Float, w: Float, h: Float, rot: Float, a: Float, r: Float = 1f, g: Float = 1f, b: Float = 1f) =
+        rect(Fig.uv(cell), x, y, z, w, h, rot, a, r, g, b)
+
+    /** Die Erde steigt hinter der Wolkendecke auf und wird mit der Hoehe kleiner. */
+    private fun drawEarth(g: Game, aspect: Float) {
+        val a = smooth((g.camY - 80f) / 18f)
+        val k = smooth((g.camY - 90f) / 190f)
+        beginScreen(aspect)
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        bind(earthTex)
+        val size = (5.2f + (1.15f - 5.2f) * k) * if (aspect > 0.8f) 0.6f else 1f
+        val top = -0.42f + 0.2f * k
+        val uv = floatArrayOf(0f, 0f, 1f, 1f)
+        rect(uv, -0.1f - 0.42f * k, top - size * 0.45f * aspect, 0f, size, size, g.time * 0.004f, a, 1f, 1f, 1f)
+        endScreen()
     }
 
     // ------------------------------------------------------------ Sonne und Linsenreflex
@@ -854,8 +936,11 @@ class GameRenderer(
     }
 
     private fun spr(cell: Int, x: Float, y: Float, z: Float, w: Float, h: Float, rot: Float, a: Float, r: Float = 1f, g: Float = 1f, b: Float = 1f) {
+        rect(Art.spriteUv(cell), x, y, z, w, h, rot, a, r, g, b)
+    }
+
+    private fun rect(uv: FloatArray, x: Float, y: Float, z: Float, w: Float, h: Float, rot: Float, a: Float, r: Float, g: Float, b: Float) {
         if (a <= 0f) return
-        val uv = Art.spriteUv(cell)
         GLES30.glUniform4f(sprite.u("uRect"), uv[0], uv[1], uv[2], uv[3])
         GLES30.glUniform3f(sprite.u("uCenter"), x, y, z)
         GLES30.glUniform2f(sprite.u("uSize"), w, h)
@@ -885,6 +970,8 @@ class GameRenderer(
         GLES30.glUniform1f(sky.u("uStars"), max(if (night) 1f else 0f, spaceK))
         GLES30.glUniform1f(sky.u("uScroll"), g.camY * 0.01f)
         GLES30.glUniform2f(sky.u("uAspect"), aspect, 1f)
+        GLES30.glUniform1f(sky.u("uSpace"), spaceK)
+        GLES30.glUniform1f(sky.u("uTime"), g.time)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, quad)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glDisableVertexAttribArray(1)
@@ -957,6 +1044,10 @@ class GameRenderer(
 
     private companion object {
         @Volatile var shadowsOn = true
+        val CARS = listOf(
+            floatArrayOf(0.92f, 0.36f, 0.3f), floatArrayOf(0.98f, 0.76f, 0.26f), floatArrayOf(0.32f, 0.6f, 0.86f),
+            floatArrayOf(0.96f, 0.95f, 0.93f), floatArrayOf(0.36f, 0.68f, 0.58f), floatArrayOf(0.95f, 0.56f, 0.3f),
+        )
         val CONFETTI = listOf(
             floatArrayOf(0.95f, 0.42f, 0.36f), floatArrayOf(1f, 0.78f, 0.3f), floatArrayOf(0.4f, 0.72f, 0.9f), floatArrayOf(0.55f, 0.8f, 0.45f),
         )

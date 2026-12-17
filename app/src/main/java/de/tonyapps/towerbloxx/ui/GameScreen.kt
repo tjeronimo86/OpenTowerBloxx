@@ -293,7 +293,10 @@ fun GameScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
-                val renderer = GameRenderer(session.games, night) { session.onFrame(it) }
+                val renderer = GameRenderer(session.games, night, art = { id ->
+                    val o = android.graphics.BitmapFactory.Options().apply { inScaled = false }
+                    android.graphics.BitmapFactory.decodeResource(ctx.resources, id, o)
+                }) { session.onFrame(it) }
                 GameSurface(ctx, renderer, configs.size) { session.tap(it) }.also { surface = it }
             },
             modifier = Modifier.fillMaxSize(),
