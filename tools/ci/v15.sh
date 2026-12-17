@@ -11,7 +11,7 @@ adb shell settings put global hide_error_dialogs 1
 adb shell cmd locale set-app-locales $PKG --locales de
 adb logcat -c
 adb shell wm size 720x1600; adb shell wm density 280
-for f in ${FLOORS:-1 12 24 36 52 130}; do
+for f in 0 20 110; do
   n=$(printf %03d $f)
   run --es mode quick --es theme day --ei floors $f; sleep 17; shot d$n-a; sleep 7; shot d$n-b
 done
