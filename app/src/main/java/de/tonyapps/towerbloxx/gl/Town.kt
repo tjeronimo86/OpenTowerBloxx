@@ -64,7 +64,7 @@ object Town {
             val r = rnd.nextFloat()
             when {
                 j == 0 && r < 0.55f || j == -1 && r < 0.4f -> cottage(p, rnd, x, z)
-                r < 0.9f -> flats(p, rnd, x, z, if (j <= -2) 2 else 1)
+                r < 0.9f -> flats(p, rnd, x, z, if (j <= -3) 2 else 1)
                 else -> repeat(3) { tree(p, rnd, x - 1.4f + it * 1.4f, z + rnd.nextFloat() - 0.5f, 1.5f + rnd.nextFloat() * 0.6f) }
             }
         }
@@ -120,7 +120,7 @@ object Town {
         var h = lower
         if (levels > 1) {
             val up = Art.houseUv(4 + if (rnd.nextFloat() < 0.3f) 3 else type)
-            repeat(1 + rnd.nextInt(levels)) {
+            repeat(rnd.nextInt(levels + 1).coerceAtMost(1)) {
                 p.houses.box(x - w, h, z - d, x + w, h + 2.7f, z + d, up)
                 h += 2.7f
             }

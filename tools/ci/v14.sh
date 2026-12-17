@@ -10,7 +10,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put global hide_error_dialogs 1
 adb shell cmd locale set-app-locales $PKG --locales de
 adb logcat -c
-run --es mode menu --es theme day; sleep 14; shot 00-menu; adb shell input tap 270 2010; sleep 2
+# Kleinere Aufloesung: der Software-Renderer schafft sonst nur wenige Bilder je Sekunde
+adb shell wm size 540x1200; adb shell wm density 210
+run --es mode menu --es theme day; sleep 14; shot 00-menu; adb shell input tap 135 1005; sleep 2
 run --es mode challenge --es theme day --ei level 3; sleep 12; shot 01-start; sleep 10; shot 02; sleep 10; shot 03
 run --es mode quick --es theme day --ei floors 9; sleep 14; shot 10; sleep 5; shot 11; sleep 5; shot 12
 run --es mode quick --es theme day --ei floors 28; sleep 14; shot 20; sleep 5; shot 21

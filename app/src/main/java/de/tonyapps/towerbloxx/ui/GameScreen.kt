@@ -319,8 +319,8 @@ fun GameScreen(
             contentAlignment = Alignment.Center,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(6.dp, 18.dp).background(Color.White, RoundedCornerShape(2.dp)))
-                Box(Modifier.size(6.dp, 18.dp).background(Color.White, RoundedCornerShape(2.dp)))
+                Box(Modifier.size(6.dp, 18.dp).background(Palette.Ink, RoundedCornerShape(2.dp)))
+                Box(Modifier.size(6.dp, 18.dp).background(Palette.Ink, RoundedCornerShape(2.dp)))
             }
         }
         AnimatedVisibility(paused, enter = fadeIn(), exit = fadeOut()) {
@@ -389,26 +389,30 @@ private fun PlayerHud(hud: Hud, config: GameConfig, player: Int) {
                     .offset(y = h * y - 13.dp)
                     .padding(end = 8.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(Color.White)
-                    .border(2.dp, Palette.Ink, RoundedCornerShape(9.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .background(Color.White.copy(alpha = 0.9f))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
             )
         }
 
         // Oben: Kombo-Leiste, darunter Leben, Kombo, Zeit und Spielername
         Column(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = top + 8.dp, start = 12.dp, end = if (narrow) 40.dp else 70.dp),
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(
+                top = top + 8.dp, start = if (player == 2) 42.dp else 12.dp, end = if (player == 1) 42.dp else if (player == 2) 12.dp else 70.dp,
+            ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ComboBar(hud.comboTimer / 100f, Modifier.fillMaxWidth())
-            if (player > 0) {
-                Text(
-                    tr(R.string.player, player), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
-                        .background(playerColor(player).copy(alpha = 0.75f))
-                        .padding(horizontal = 22.dp, vertical = 4.dp),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (player > 0) {
+                    Text(
+                        tr(R.string.player, player), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(playerColor(player).copy(alpha = 0.85f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                ComboBar(hud.comboTimer / 100f, narrow, Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -515,11 +519,11 @@ private fun tower(d: androidx.compose.ui.graphics.drawscope.DrawScope) {
 }
 
 @Composable
-private fun ComboBar(fill: Float, modifier: Modifier) {
-    Row(modifier.height(48.dp).glass(RoundedCornerShape(16.dp)).padding(start = 7.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-        StarIcon(true, Modifier.size(34.dp))
+private fun ComboBar(fill: Float, small: Boolean, modifier: Modifier) {
+    Row(modifier.height(if (small) 34.dp else 48.dp).glass(RoundedCornerShape(16.dp)).padding(start = 7.dp, end = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        StarIcon(true, Modifier.size(if (small) 24.dp else 34.dp))
         Spacer(Modifier.width(4.dp))
-        Canvas(Modifier.weight(1f).height(20.dp)) {
+        Canvas(Modifier.weight(1f).height(if (small) 14.dp else 20.dp)) {
             val r = size.height / 2
             val corner = androidx.compose.ui.geometry.CornerRadius(r)
             drawRoundRect(Color(0xFF8C9BB0), cornerRadius = corner)

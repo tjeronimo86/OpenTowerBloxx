@@ -117,17 +117,17 @@ class GameRenderer(
             val gap = 2f + -z * 0.05f
             val center = z * 0.354f
             if (abs(x - center) < gap) x += if (x < center) -gap else gap
-            val h = 20f + rnd.nextFloat() * rnd.nextFloat() * 44f
+            val h = 13f + rnd.nextFloat() * rnd.nextFloat() * 34f
             city += Skyscraper(
                 x, z, 6f + rnd.nextFloat() * 4f, 6f + rnd.nextFloat() * 4f, h, tints[rnd.nextInt(tints.size)],
                 rnd.nextInt(3), 1 + rnd.nextInt(3), rnd.nextInt(2),
             )
         }
-        repeat(52) {
+        repeat(44) {
             val z = -68f - rnd.nextFloat() * 45f
             val x = (rnd.nextFloat() - 0.5f) * 2f * (20f + -z * 0.9f)
             city += Skyscraper(
-                x, z, 5f + rnd.nextFloat() * 4f, 5f + rnd.nextFloat() * 4f, 8f + rnd.nextFloat() * 9f, tints[rnd.nextInt(tints.size)],
+                x, z, 5f + rnd.nextFloat() * 4f, 5f + rnd.nextFloat() * 4f, 6f + rnd.nextFloat() * 6f, tints[rnd.nextInt(tints.size)],
                 if (rnd.nextFloat() < 0.6f) 2 else 1, 1, 0,
             )
         }
@@ -429,7 +429,7 @@ class GameRenderer(
         val shakeY = if (g.shake > 0f) cos(g.time * 63f) * g.shake * 0.3f else 0f
         val tx = g.camX + shakeX
         // Im Querformat ist der Ausschnitt flacher: Blick etwas hoeher, damit der Kranblock sichtbar bleibt
-        val ty = g.camY + shakeY + if (aspect > 0.8f) 1.3f else 0f
+        val ty = g.camY + shakeY + if (aspect > 0.8f) 1.7f else 0f
         val ang = 0.34f - ck * 0.26f + ck * 0.05f * sin(g.time * 0.9f)
         eye[0] = tx + dist * sin(ang)
         eye[1] = ty + 2.6f
@@ -450,7 +450,7 @@ class GameRenderer(
             skyTop = floatArrayOf(0.02f, 0.03f, 0.1f)
             skyBottom = mixc(floatArrayOf(0.16f, 0.17f, 0.36f), floatArrayOf(0.06f, 0.08f, 0.22f), altitude)
         } else {
-            skyTop = mixc(floatArrayOf(0.44f, 0.66f, 0.89f), floatArrayOf(0.26f, 0.5f, 0.84f), altitude)
+            skyTop = mixc(floatArrayOf(0.48f, 0.69f, 0.9f), floatArrayOf(0.26f, 0.5f, 0.84f), altitude)
             skyBottom = mixc(floatArrayOf(1f, 0.92f, 0.8f), floatArrayOf(0.96f, 0.86f, 0.82f), altitude)
         }
         skyTop = mixc(skyTop, floatArrayOf(0.01f, 0.01f, 0.05f), spaceK)
@@ -509,7 +509,7 @@ class GameRenderer(
         }
         GLES30.glUniform3f(lit.u("uFogColor"), fogColor[0], fogColor[1], fogColor[2])
         GLES30.glUniform3f(lit.u("uEye"), eye[0], eye[1], eye[2])
-        GLES30.glUniform2f(lit.u("uFog"), 26f, 190f)
+        GLES30.glUniform2f(lit.u("uFog"), 32f, 200f)
         GLES30.glUniform1i(lit.u("uTex"), 0)
         GLES30.glUniform1i(lit.u("uShadow"), 1)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)

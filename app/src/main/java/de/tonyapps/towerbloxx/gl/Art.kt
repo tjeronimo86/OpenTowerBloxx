@@ -422,7 +422,7 @@ object Art {
         c.drawRect(0f, 512f, 512f, 1024f, fill(0xFFE2E5EA.toInt()))
         repeat(160) {
             val x = rnd.nextFloat() * 512f
-            c.drawLine(x, 512f, x, 1024f, stroke(alpha(if (rnd.nextBoolean()) Color.BLACK else Color.WHITE, 0.06f), 2f))
+            c.drawLine(x, 512f, x, 1024f, stroke(alpha(if (rnd.nextBoolean()) Color.BLACK else Color.WHITE, 0.015f), 2f))
         }
         // Pflaster
         c.drawRect(512f, 512f, 1024f, 1024f, fill(0xFF9C968C.toInt()))
@@ -676,12 +676,12 @@ object Art {
 
     private fun cloud(c: Canvas, rnd: Random) {
         // Ballen: breite Basis, darauf ein bis zwei hohe Kuppen; alles bleibt innerhalb der Zelle
-        val peak = 190f + rnd.nextFloat() * 130f
+        val peak = 205f + rnd.nextFloat() * 90f
         val blobs = ArrayList<Triple<Float, Float, Float>>()
         for (k in 0..6) {
-            val x = 78f + k * 59f
-            val t = 1f - kotlin.math.abs(x - peak) / 340f
-            val r = 34f + 62f * t.coerceAtLeast(0f) + rnd.nextFloat() * 10f
+            val x = 96f + k * 52f
+            val t = 1f - kotlin.math.abs(x - peak) / 230f
+            val r = 32f + 60f * t.coerceAtLeast(0f) + rnd.nextFloat() * 10f
             blobs += Triple(x, 350f - r * 0.72f, r)
         }
         blobs += Triple(peak, 210f, 92f)
@@ -698,7 +698,7 @@ object Art {
             c.drawCircle(x, y, r, paint().apply {
                 shader = RadialGradient(
                     x - r * 0.25f, y - r * 0.45f, r * 1.25f,
-                    intArrayOf(0xFFFFFBF4.toInt(), alpha(0xFFFDF1E4.toInt(), 0.95f), alpha(0xFFE6C9C0.toInt(), 0.55f), alpha(0xFFE0BFBB.toInt(), 0f)),
+                    intArrayOf(0xFFFFFBF4.toInt(), alpha(0xFFFDF1E4.toInt(), 0.95f), alpha(0xFFEFD8CC.toInt(), 0.35f), alpha(0xFFEAD0C8.toInt(), 0f)),
                     floatArrayOf(0f, 0.5f, 0.82f, 1f), Shader.TileMode.CLAMP,
                 )
             })

@@ -84,15 +84,26 @@ data class Uv(val u0: Float, val v0: Float, val u1: Float, val v1: Float) {
 }
 
 class MeshBuilder {
-    /** Weiche Kugel, etwa fuer Laub und Pflanzen. */
-    fun ball(x: Float, y: Float, z: Float, rad: Float, uv: Uv, squash: Float = 1f, seg: Int = 9, rings: Int = 6) =
-        lathe(
-            List(rings + 1) {
-                val a = (Math.PI * it / rings - Math.PI / 2).toFloat()
-                (if (it == 0 || it == rings) 0f else rad * kotlin.math.cos(a)) to y + rad * squash * kotlin.math.sin(a)
-            },
-            seg, uv, x, z,
-        )
+    /** Kugel mit echten Kugelnormalen: rundum glatt, auch mit wenigen Ecken. */
+    fun ball(x: Float, y: Float, z: Float, rad: Float, uv: Uv, squash: Float = 1f, seg: Int = 10, rings: Int = 6) {
+        fun dir(i: Int, k: Int): FloatArray {
+            val a = (Math.PI * i / rings - Math.PI / 2).toFloat()
+            val b = (2 * Math.PI * k / seg).toFloat()
+            val c = if (i == 0 || i == rings) 0f else kotlin.math.cos(a)
+            return floatArrayOf(c * kotlin.math.sin(b), kotlin.math.sin(a), c * kotlin.math.cos(b))
+        }
+        fun put(i: Int, k: Int) {
+            val d = dir(i, k)
+            v(
+                floatArrayOf(x + d[0] * rad, y + d[1] * rad * squash, z + d[2] * rad), d,
+                uv.u0 + (uv.u1 - uv.u0) * k / seg, uv.v1 + (uv.v0 - uv.v1) * i / rings,
+            )
+        }
+        for (i in 0 until rings) for (k in 0 until seg) {
+            if (i > 0) { put(i, k); put(i, k + 1); put(i + 1, k + 1) }
+            if (i < rings - 1) { put(i, k); put(i + 1, k + 1); put(i + 1, k) }
+        }
+    }
 
     fun flat(x0: Float, z0: Float, x1: Float, z1: Float, y: Float, uv: Uv) = quad(
         floatArrayOf(x0, y, z1), floatArrayOf(x1, y, z1), floatArrayOf(x1, y, z0), floatArrayOf(x0, y, z0), floatArrayOf(0f, 1f, 0f), uv,
@@ -126,12 +137,14 @@ class MeshBuilder {
         }
     }
 
-    private val f = ArrayList<Float>(4096)
+    private var f = FloatArray(8192)
+    private var n = 0
 
-    private fun v(p: FloatArray, n: FloatArray, u: Float, w: Float) {
-        f += p[0]; f += p[1]; f += p[2]
-        f += n[0]; f += n[1]; f += n[2]
-        f += u; f += w
+    private fun v(p: FloatArray, nor: FloatArray, u: Float, w: Float) {
+        if (n + 8 > f.size) f = f.copyOf(f.size * 2)
+        f[n++] = p[0]; f[n++] = p[1]; f[n++] = p[2]
+        f[n++] = nor[0]; f[n++] = nor[1]; f[n++] = nor[2]
+        f[n++] = u; f[n++] = w
     }
 
     /** Viereck gegen den Uhrzeigersinn von aussen gesehen: unten links, unten rechts, oben rechts, oben links. */
@@ -168,7 +181,7 @@ class MeshBuilder {
         quad(p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1), floatArrayOf(0f, -1f, 0f), bottom)
     }
 
-    fun build() = Mesh(f.toFloatArray())
+    fun build() = Mesh(f.copyOf(n))
 }
 
 /** Tiefenbild aus Sicht der Sonne. */
