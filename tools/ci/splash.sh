@@ -18,10 +18,10 @@ adb shell am force-stop $PKG; sleep 2
 adb shell screenrecord --time-limit 12 /sdcard/s.mp4 & sleep 1
 adb shell am start -W -n $PKG/.MainActivity; wait
 adb pull /sdcard/s.mp4 "$OUT/start.mp4"; shot 2-menue
-# Ueberspringen: mehrmals unten tippen, dort liegt im Menue kein Knopf
+# Ueberspringen: mehrmals unterhalb der Knoepfe tippen, dort liegt im Menue kein Knopf
 adb shell am force-stop $PKG; sleep 2
 adb shell screenrecord --time-limit 10 /sdcard/t.mp4 & sleep 1
-adb shell "am start -W -n $PKG/.MainActivity; for i in 1 2 3 4 5 6 7 8 9 10; do input tap 360 1570; done"; wait
+adb shell "am start -W -n $PKG/.MainActivity; for i in 1 2 3 4 5 6 7 8 9 10; do input tap 360 1400; done"; wait
 adb pull /sdcard/t.mp4 "$OUT/tipp.mp4"; shot 3-tipp
 timeout 60 adb logcat -d -s 'TowerGl:*' AndroidRuntime:E > "$OUT/log.txt"
 (cd out && zip -qr verify.zip verify)
