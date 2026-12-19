@@ -1,5 +1,8 @@
 # Update-Verlauf
 
+## 1.5.1 – 19. Dezember 2026
+- Beim Start erscheint das Logo von TJMJS Game Publishing, ein Tipp überspringt es
+
 ## 1.5 – 17. Dezember 2026
 - Neue Einwohner, Bauarbeiter und Passanten als weiche Zeichentrickfiguren
 - Viel mehr Leben im Hintergrund: Autos, Fußgänger, Hunde, Fluss mit Segelbooten, Riesenrad, Fernsehturm, Park, Kirche, Baukran und Windräder

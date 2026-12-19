@@ -2,6 +2,8 @@ package de.tonyapps.towerbloxx.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +71,8 @@ fun TowerApp(start: Screen = Screen.Menu, autoplay: Boolean = false) {
     val context = LocalContext.current
     var screen by remember { mutableStateOf(start) }
     var showNews by remember { mutableStateOf(false) }
+    // Logo nur beim echten Start, nicht nach Drehen oder Sprachwechsel
+    var splash by rememberSaveable { mutableStateOf(!autoplay) }
 
     LaunchedEffect(Unit) {
         if (Changelog.isNew(context) && !autoplay) showNews = true
@@ -128,8 +133,14 @@ fun TowerApp(start: Screen = Screen.Menu, autoplay: Boolean = false) {
                 )
             }
         }
-        if (showNews) WhatsNewScreen { showNews = false }
-        UpdateSheet()
+        // Neuigkeiten und Update-Hinweis warten, bis das Logo weg ist
+        if (!splash) {
+            if (showNews) WhatsNewScreen { showNews = false }
+            UpdateSheet()
+        }
+        AnimatedVisibility(splash, enter = EnterTransition.None, exit = fadeOut(tween(450))) {
+            SplashScreen { splash = false }
+        }
     }
 }
 

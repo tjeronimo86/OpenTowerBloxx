@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.1 – December 19, 2026
+- The TJMJS Game Publishing logo appears at launch; tap to skip it
+
 ## 1.5 – December 17, 2026
 - New residents, builders and passers-by as soft cartoon characters
 - Much more life in the background: cars, pedestrians, dogs, a river with sailing boats, Ferris wheel, TV tower, park, church, construction crane and wind turbines
